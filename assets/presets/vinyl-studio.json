@@ -1,0 +1,72 @@
+{
+  "id": "vinyl-studio",
+  "name": "Vinyl Studio",
+  "creators": ["rusty-ui"],
+  "blurb": "Warm analog studio ambiance with a spinning vinyl record peeking behind the player bar cover, soft resting shadows, and tabular time digits.",
+  "source": "rusty-ui original",
+  "accent": "#e09f3e",
+  "background": {
+    "mode": "cover_static",
+    "solid": "#14100d",
+    "solid_light": "#f7f3eb",
+    "saturation": 1.25,
+    "np_dim": 0.55,
+    "page_dim": 0.35,
+    "scrim": 0.35,
+    "dither": 0.008
+  },
+  "cover": {
+    "shape": "record",
+    "record_details": true,
+    "spin_secs": 33.3,
+    "disc_slide_secs": 0.55,
+    "radius": 8,
+    "shadow": 0.65,
+    "shadow_blur": 68,
+    "shadow_offset": 12
+  },
+  "now_playing": {
+    "title_align": "left",
+    "title_px": 26,
+    "artist_px": 16
+  },
+  "chrome": {
+    "player_bar": "docked",
+    "bar_height": 84,
+    "bar_color": "#18130f",
+    "disc_secs": 18.0,
+    "thumb_px": 54,
+    "thumb_radius": 6,
+    "bar_docked_shadow": [24, 0.38],
+    "bar_edge_top": true,
+    "bar_border_alpha": 0.10,
+    "byline_marquee": true,
+    "marquee_fade": 16,
+    "play_button": "accent"
+  },
+  "app": {
+    "font": "instrument sans",
+    "page_bg": "static",
+    "sidebar": "solid",
+    "sidebar_alpha": 0.88,
+    "sidebar_border": 0.08,
+    "bar_alpha": 0.92,
+    "bar_border": true,
+    "tabular_digits": true,
+    "nav": "accent",
+    "chip": "pill",
+    "card_radius": 8,
+    "card_fill": 0.05,
+    "card_stroke": 0.08,
+    "thumb_radius": 6,
+    "panel_radius": 12,
+    "text_color": "#f5efe6",
+    "text_dim": "#bfb3a4",
+    "card_look": {
+      "shadow": [10, 32, 0.45],
+      "shadow_rest": true,
+      "lift_px": 3.0,
+      "play_hover_accent": true
+    }
+  }
+}

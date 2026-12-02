@@ -1,0 +1,76 @@
+{
+  "id": "minimal-ink",
+  "name": "Minimal Ink",
+  "creators": ["rusty-ui"],
+  "blurb": "High-contrast solid canvas in dark and light modes with crisp hairline row dividers, outline chips, and zero background blur distractions.",
+  "source": "rusty-ui original",
+  "accent": "#14b8a6",
+  "background": {
+    "mode": "solid",
+    "solid": "#09090b",
+    "solid_light": "#fafafa",
+    "scrim": 0.0
+  },
+  "cover": {
+    "radius": 4,
+    "shadow": 0.25,
+    "shadow_blur": 24,
+    "outline": [1.0, 0.12]
+  },
+  "now_playing": {
+    "title_align": "left",
+    "title_px": 26,
+    "artist_px": 15
+  },
+  "chrome": {
+    "player_bar": "docked",
+    "bar_height": 68,
+    "bar_radius": 0,
+    "progress_at": "top",
+    "progress_px": 2,
+    "play_button": "disc",
+    "bar_edge_top": true,
+    "bar_border_alpha": 0.14
+  },
+  "app": {
+    "font": "inter",
+    "page_bg": "solid",
+    "sidebar": "solid",
+    "sidebar_alpha": 1.0,
+    "sidebar_border": 0.12,
+    "bar_alpha": 1.0,
+    "bar_border": true,
+    "nav": "inverse",
+    "chip": "outline",
+    "chip_radius": 6,
+    "tabular_digits": true,
+    "card_radius": 4,
+    "card_fill": 0.03,
+    "card_stroke": 0.12,
+    "thumb_radius": 3,
+    "panel_radius": 6,
+    "menu_radius": 6,
+    "menu_border": 0.14,
+    "search_radius": 6,
+    "search_alpha": 0.05,
+    "search_border": 0.15,
+    "text_color": "#fafafa",
+    "text_dim": "#a1a1aa",
+    "row_look": {
+      "radius": 4,
+      "separator": 0.09,
+      "hover": 0.06,
+      "current": 0.08,
+      "current_bar": 2.0
+    },
+    "menu_look": {
+      "separator": 0.09,
+      "row_radius": 4,
+      "alpha": 1.0
+    },
+    "toggle_look": {
+      "outline": true,
+      "off_outline": [1.5, 0.35]
+    }
+  }
+}

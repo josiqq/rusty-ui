@@ -1,0 +1,95 @@
+{
+  "id": "liquid-glass",
+  "name": "Liquid Glass",
+  "creators": ["rusty-ui"],
+  "blurb": "Floating frosted pill player bar, deep Dual-Kawase glass across top bar, menus, dialogs, and toasts, with smooth superellipse squircle corners.",
+  "source": "rusty-ui original",
+  "accent": "#38bdf8",
+  "background": {
+    "mode": "kawarp",
+    "solid": "#0b111e",
+    "solid_light": "#eef4fb",
+    "intensity": 1.15,
+    "saturation": 1.6,
+    "speed": 0.85,
+    "np_dim": 0.75,
+    "page_dim": 0.45,
+    "scrim": 0.2
+  },
+  "cover": {
+    "radius": 20,
+    "shadow": 0.5,
+    "shadow_blur": 64,
+    "outline": [1.0, 0.18]
+  },
+  "now_playing": {
+    "title_align": "left",
+    "title_px": 28,
+    "artist_px": 16
+  },
+  "chrome": {
+    "player_bar": "floating",
+    "bar_height": 76,
+    "bar_radius": 38,
+    "bar_margin": [20, 16],
+    "bar_max_px": 980,
+    "bar_shadow": [12, 42, 0.42],
+    "bar_border_alpha": 0.18,
+    "play_button": "ghost",
+    "progress_at": "bottom",
+    "progress_px": 3,
+    "progress_inset": 24,
+    "progress_radius": 2
+  },
+  "app": {
+    "font": "dm sans",
+    "page_bg": "same",
+    "sidebar": "floating",
+    "sidebar_alpha": 0.24,
+    "sidebar_border": 0.14,
+    "bar_alpha": 0.28,
+    "bar_border": true,
+    "squircle": true,
+    "nav": "pill",
+    "chip": "ghost",
+    "card_radius": 16,
+    "card_fill": 0.06,
+    "card_stroke": 0.12,
+    "thumb_radius": 10,
+    "panel_radius": 20,
+    "menu_radius": 18,
+    "menu_border": 0.16,
+    "menu_color": "#101828",
+    "search_radius": 22,
+    "search_alpha": 0.10,
+    "search_border": 0.14,
+    "text_dim": "#b4c2d8",
+    "controls": {
+      "ghost_outline": 0.16,
+      "hover_border": 0.20,
+      "play_hover_scale": 1.07
+    },
+    "glass": {
+      "top_bar": [36, 1.35, 1.05],
+      "bar": [42, 1.4, 1.08],
+      "menu": [40, 1.35, 1.05],
+      "search_drop": [38, 1.3, 1.05],
+      "toast": [36, 1.3, 1.05],
+      "dialog": [44, 1.35, 1.06],
+      "card_play": [24, 1.25, 1.04],
+      "search": [28, 1.25, 1.04]
+    },
+    "menu_look": {
+      "alpha": 0.32,
+      "dialog_alpha": 0.38,
+      "row_radius": 10,
+      "shadow": [16, 52, 0.42]
+    },
+    "toast_look": {
+      "color": "#101828",
+      "alpha": 0.35,
+      "border": [0.18, 1.0],
+      "radius": 16
+    }
+  }
+}

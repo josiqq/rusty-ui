@@ -1,0 +1,67 @@
+{
+  "id": "material-tonal",
+  "name": "Material Tonal",
+  "creators": ["rusty-ui"],
+  "blurb": "Expressive tonal surfaces with spring-eased controls, accent-tinted primary widgets, tonal filter chips, and morphing shape loaders.",
+  "source": "rusty-ui original",
+  "accent": "#8ab4f8",
+  "background": {
+    "mode": "accent_gradient",
+    "solid": "#121318",
+    "solid_light": "#f8f9ff",
+    "np_dim": 0.7,
+    "page_dim": 0.4
+  },
+  "cover": {
+    "radius": 24,
+    "shadow": 0.4,
+    "shadow_blur": 48
+  },
+  "now_playing": {
+    "title_align": "left",
+    "title_px": 28,
+    "artist_px": 16
+  },
+  "chrome": {
+    "player_bar": "floating",
+    "bar_height": 80,
+    "bar_radius": 24,
+    "bar_margin": [16, 12],
+    "play_button": "accent",
+    "progress_at": "top",
+    "progress_px": 4,
+    "progress_radius": 2
+  },
+  "app": {
+    "font": "google sans flex",
+    "page_bg": "accent",
+    "sidebar": "glass",
+    "sidebar_alpha": 0.36,
+    "bar_alpha": 0.86,
+    "nav": "accent",
+    "chip": "tonal",
+    "chip_radius": 10,
+    "accent_controls": true,
+    "morph_loader": true,
+    "squircle": true,
+    "card_radius": 18,
+    "card_fill": 0.06,
+    "thumb_radius": 12,
+    "panel_radius": 22,
+    "search_radius": 24,
+    "text_dim": "#b8bfce",
+    "controls": {
+      "spring": true,
+      "accent_primary": true,
+      "press_scale": 0.94,
+      "press_cards": 0.98,
+      "press_chips": 0.96,
+      "play_hover_scale": 1.08
+    },
+    "nav_item": {
+      "radius": 21,
+      "height": 44,
+      "selected": 0.16
+    }
+  }
+}
