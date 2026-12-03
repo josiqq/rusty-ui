@@ -17,6 +17,8 @@ use objc2_app_kit as _;
 use objc2_foundation as _;
 
 pub mod components;
+#[cfg(feature = "desktop")]
+pub mod desktop;
 pub mod effects;
 pub mod theme;
 pub mod utils;

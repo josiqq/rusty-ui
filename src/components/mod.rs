@@ -11,6 +11,7 @@ pub mod inputs;
 pub mod lists;
 pub mod menus;
 pub mod navigation;
+pub mod player_bar;
 pub mod tooltips;
 
 pub use lists::{
@@ -64,6 +65,9 @@ pub use inputs::{
 pub use menus::{
     MenuIconItem, context_popup, menu_action, menu_body, menu_choice, menu_divider,
     menu_icon_strip, menu_popup, popup_extras, right_click_menu,
+};
+pub use player_bar::{
+    AbRange, PlaybackBar, PlaybackBarOutput, PlaybackState, RepeatMode, TrackMeta, TrackRating,
 };
 pub use tooltips::{
     MarkdownBlock, MiniMarkdown, TextLink, floating_hint_above, galley_tipped,
