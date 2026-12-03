@@ -437,10 +437,24 @@ impl<'a> MediaCard<'a> {
         // Title text
         let tcolor = ui.tokens().text;
         let title_font = ui.theme().weighted(cl.title_weight, cl.title_px);
-        let title_g = galley_wrapped(ui, self.title, title_font, tcolor, width, 2);
-        let title_h = title_g.size().y;
         let title_pos = pos2(rect.left(), img.bottom() + 10.0);
-        galley_tipped(ui, title_pos, title_g, tcolor, self.title);
+        let title_h = if let Some(ch) = self.badge {
+            let (tr, _) = crate::components::badges::title_with_badge(
+                ui,
+                title_pos,
+                self.title,
+                Some(ch),
+                title_font,
+                tcolor,
+                width,
+            );
+            tr.height()
+        } else {
+            let title_g = galley_wrapped(ui, self.title, title_font, tcolor, width, 2);
+            let th = title_g.size().y;
+            galley_tipped(ui, title_pos, title_g, tcolor, self.title);
+            th
+        };
 
         // Subtitle line with TextLink
         let sub_y = img.bottom() + 14.0 + title_h;
@@ -1293,7 +1307,7 @@ pub struct ProgressCard<'a> {
     progress: f32,
     image: CardImage<'a>,
     width: f32,
-    cancelled: bool,
+    canceled: bool,
     accent: Option<Color32>,
 }
 
@@ -1306,7 +1320,7 @@ impl<'a> ProgressCard<'a> {
             progress: if progress.is_finite() { progress.clamp(0.0, 1.0) } else { 0.0 },
             image: CardImage::None,
             width: 320.0,
-            cancelled: false,
+            canceled: false,
             accent: None,
         }
     }
@@ -1323,9 +1337,9 @@ impl<'a> ProgressCard<'a> {
         self
     }
 
-    /// Whether the operation is cancelled / stopping.
-    pub fn cancelled(mut self, cancelled: bool) -> Self {
-        self.cancelled = cancelled;
+    /// Whether the operation is canceled / stopping.
+    pub fn canceled(mut self, canceled: bool) -> Self {
+        self.canceled = canceled;
         self
     }
 
@@ -1358,7 +1372,7 @@ impl<'a> ProgressCard<'a> {
             w,
         );
 
-        let sub = if self.cancelled { "Stopping…" } else { self.subtitle };
+        let sub = if self.canceled { "Stopping…" } else { self.subtitle };
         text_at(
             ui,
             pos2(x, rect.top() + 30.0),
@@ -1379,7 +1393,7 @@ impl<'a> ProgressCard<'a> {
             accent,
         );
 
-        if self.cancelled {
+        if self.canceled {
             return false;
         }
 
@@ -1396,12 +1410,12 @@ pub fn progress_card<'a>(
     progress: f32,
     image: impl Into<CardImage<'a>>,
     width: f32,
-    cancelled: bool,
+    canceled: bool,
 ) -> bool {
     ProgressCard::new(title, subtitle, progress)
         .image(image.into())
         .width(width)
-        .cancelled(cancelled)
+        .canceled(canceled)
         .show(ui)
 }
 
@@ -1638,7 +1652,7 @@ impl<'a> HeroHeader<'a> {
             ui.add_space(26.0);
 
             ui.vertical(|ui| {
-                let full = ui.available_width();
+                let full = ui.available_width().max(0.0);
                 ui.add_space(24.0);
                 ui.vertical(|ui| {
                     ui.set_max_width(full.min(760.0));
@@ -1651,7 +1665,8 @@ impl<'a> HeroHeader<'a> {
                     ui.label(egui::RichText::new(self.title).font(title_font).color(ui.tokens().text));
                     ui.add_space(2.0);
 
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+                    let avail_w = ui.available_width().max(0.0);
+                    let (r, _) = ui.allocate_exact_size(vec2(avail_w, 20.0), Sense::hover());
                     let (_, hit) = linked_text(
                         ui,
                         r.min,
@@ -1840,7 +1855,13 @@ pub fn skeleton_rows(ui: &mut Ui, time: f64, rows: usize) {
 
 /// Shimmering placeholder card shelves while feeds/grid pages load.
 pub fn skeleton_shelves(ui: &mut Ui, time: f64, rows: usize, card: f32) {
+    if !card.is_finite() || card <= 0.0 {
+        return;
+    }
     let shimmer = |ui: &Ui, r: Rect, radius: f32| {
+        if !r.is_positive() {
+            return;
+        }
         ui.painter().rect_filled(r, radius, ui.tokens().glass_panel(0.06));
         shimmer_band(ui, r, radius, time);
     };
@@ -2046,6 +2067,7 @@ mod tests {
         ctx.run_ui(egui::RawInput::default(), |ui| {
             let resp = MediaCard::new("Track Title", "By Artist Name")
                 .links(&link)
+                .badge(Some('E'))
                 .active(Some(true))
                 .download_progress(Some(0.42))
                 .round(false)
@@ -2084,12 +2106,12 @@ mod tests {
 
         ctx.run_ui(egui::RawInput::default(), |ui| {
             // Degenerate inputs must not panic
-            let cancelled = ProgressCard::new("Downloading", "1/10", f32::NAN)
+            let canceled = ProgressCard::new("Downloading", "1/10", f32::NAN)
                 .width(-50.0)
                 .show(ui);
-            assert!(!cancelled);
+            assert!(!canceled);
 
-            let (hero_resp, link_hit) = HeroHeader::new("Playlist", "My Favourites", "Curator")
+            let (hero_resp, link_hit) = HeroHeader::new("Playlist", "My Favorites", "Curator")
                 .description(Some("Long description text here"))
                 .metadata(Some("20 tracks • 1 hr"))
                 .show(ui, |ui| {
@@ -2097,6 +2119,12 @@ mod tests {
                 });
             assert!(hero_resp.rect.is_positive());
             assert_eq!(link_hit, None);
+
+            // Zero and negative available width test for HeroHeader
+            ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, Vec2::splat(0.0))), |zero_ui| {
+                let (resp, _) = HeroHeader::new("Album", "Zero Width", "Artist").show(zero_ui, |_| {});
+                assert!(resp.rect.is_positive());
+            });
 
             let banner = BannerHeader::new("Channel Title")
                 .subtitle(Some("1.2M subscribers"))
@@ -2131,6 +2159,11 @@ mod tests {
         ctx.run_ui(egui::RawInput::default(), |ui| {
             Skeleton::new(3).rows(ui);
             Skeleton::new(2).shelves(ui, 120.0);
+            // Non-finite and negative shelf card size bounds
+            Skeleton::new(2).shelves(ui, f32::NAN);
+            Skeleton::new(2).shelves(ui, -10.0);
+            skeleton_shelves(ui, 0.0, 2, f32::NAN);
+            skeleton_shelves(ui, 0.0, 2, -10.0);
             MorphLoader::new().size(32.0).show(ui);
             loader(ui);
         })
