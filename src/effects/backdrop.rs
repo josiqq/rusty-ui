@@ -1505,6 +1505,11 @@ pub enum WindowBackdrop {
     Acrylic,
 }
 
+const DWMSBT_NONE_VAL: i32 = 1;
+const DWMSBT_MAINWINDOW_VAL: i32 = 2;
+const DWMSBT_TRANSIENTWINDOW_VAL: i32 = 3;
+const DWMSBT_TABBEDWINDOW_VAL: i32 = 4;
+
 impl WindowBackdrop {
     /// Alias for [`Self::MicaAlt`] matching Win32's `DWMSBT_TABBEDWINDOW` terminology.
     pub const TABBED: Self = Self::MicaAlt;
@@ -1602,17 +1607,46 @@ impl WindowBackdrop {
         ctx.data_mut(|d| d.insert_temp(window_backdrop_id(), backdrop));
     }
 
+    /// Maps `(self, supported, show)` to the Win32 `DWM_SYSTEMBACKDROP_TYPE` integer value:
+    /// - `None` when `!supported` (e.g. Windows 10 `< 22621` or non-Windows, avoiding `E_INVALIDARG`),
+    /// - `Some(1)` (`DWMSBT_NONE`) when `self == Self::None` or `!show` so switching back to `None`
+    ///   at runtime clears any previously applied Mica/Acrylic material on `hwnd`,
+    /// - `Some(2)` (`DWMSBT_MAINWINDOW`), `Some(3)` (`DWMSBT_TRANSIENTWINDOW`), or `Some(4)` (`DWMSBT_TABBEDWINDOW`)
+    ///   for active materials.
+    fn dwm_backdrop_type(self, supported: bool, show: bool) -> Option<i32> {
+        if !supported {
+            return None;
+        }
+        if !show {
+            return Some(DWMSBT_NONE_VAL);
+        }
+        Some(match self {
+            Self::None => DWMSBT_NONE_VAL,
+            Self::Mica | Self::Auto => DWMSBT_MAINWINDOW_VAL,
+            Self::Acrylic => DWMSBT_TRANSIENTWINDOW_VAL,
+            Self::MicaAlt => DWMSBT_TABBEDWINDOW_VAL,
+        })
+    }
+
     /// Applies this backdrop material and light/dark immersive frame flag to a Win32 `HWND`.
     ///
-    /// Safe no-op on non-Windows targets, when `os-backdrop` is disabled, or when `hwnd` is null.
+    /// Safe no-op on non-Windows targets, unsupported Windows builds, when `os-backdrop` is disabled,
+    /// or when `hwnd` is null.
     pub fn apply_to_hwnd(self, hwnd: *mut std::ffi::c_void, show: bool, light: bool) {
+        if hwnd.is_null() {
+            return;
+        }
+        let Some(dwm_kind) = self.dwm_backdrop_type(Self::supported(), show) else {
+            let _ = light;
+            return;
+        };
         #[cfg(all(target_os = "windows", feature = "os-backdrop"))]
         {
-            apply_windows_backdrop(self, hwnd, show, light);
+            apply_windows_backdrop(hwnd, dwm_kind, light);
         }
         #[cfg(not(all(target_os = "windows", feature = "os-backdrop")))]
         {
-            let _ = (self, hwnd, show, light);
+            let _ = (dwm_kind, light);
         }
     }
 }
@@ -1648,12 +1682,7 @@ pub fn windows_build() -> Option<u32> {
 }
 
 #[cfg(all(target_os = "windows", feature = "os-backdrop"))]
-fn apply_windows_backdrop(
-    backdrop: WindowBackdrop,
-    raw_hwnd: *mut std::ffi::c_void,
-    show: bool,
-    light: bool,
-) {
+fn apply_windows_backdrop(raw_hwnd: *mut std::ffi::c_void, dwm_kind: i32, light: bool) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Dwm::{
         DWM_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMSBT_TABBEDWINDOW,
@@ -1661,17 +1690,17 @@ fn apply_windows_backdrop(
         DwmSetWindowAttribute,
     };
 
+    const _: () = {
+        assert!(DWMSBT_NONE.0 == DWMSBT_NONE_VAL);
+        assert!(DWMSBT_MAINWINDOW.0 == DWMSBT_MAINWINDOW_VAL);
+        assert!(DWMSBT_TRANSIENTWINDOW.0 == DWMSBT_TRANSIENTWINDOW_VAL);
+        assert!(DWMSBT_TABBEDWINDOW.0 == DWMSBT_TABBEDWINDOW_VAL);
+    };
+
     if raw_hwnd.is_null() {
         return;
     }
-    let resolved = backdrop.resolve();
-    let kind: DWM_SYSTEMBACKDROP_TYPE = match resolved {
-        WindowBackdrop::None => return,
-        _ if !show => DWMSBT_NONE,
-        WindowBackdrop::Mica | WindowBackdrop::Auto => DWMSBT_MAINWINDOW,
-        WindowBackdrop::MicaAlt => DWMSBT_TABBEDWINDOW,
-        WindowBackdrop::Acrylic => DWMSBT_TRANSIENTWINDOW,
-    };
+    let kind = DWM_SYSTEMBACKDROP_TYPE(dwm_kind);
     let hwnd = HWND(raw_hwnd);
     let dark = windows::core::BOOL::from(!light);
     // SAFETY: `hwnd` is a valid non-null window handle supplied by the caller and attribute sizes match their types.
@@ -1832,5 +1861,34 @@ mod tests {
         WindowBackdrop::set_active_in(&ctx, WindowBackdrop::Mica);
         assert_eq!(WindowBackdrop::active_in(&ctx), WindowBackdrop::Mica);
         WindowBackdrop::Mica.apply_to_hwnd(std::ptr::null_mut(), true, false);
+    }
+
+    #[test]
+    fn window_backdrop_dwm_mapping_clears_to_dwmsbt_none_and_guards_unsupported_os() {
+        // Unsupported OS / Windows 10 (< 22621) must never emit a DWM backdrop attribute call.
+        for b in WindowBackdrop::ALL {
+            assert_eq!(b.dwm_backdrop_type(false, true), None);
+            assert_eq!(b.dwm_backdrop_type(false, false), None);
+        }
+
+        // Supported Windows 11 22H2+: switching to `WindowBackdrop::None` at runtime MUST map
+        // to `DWMSBT_NONE` (`1`) rather than `None`, clearing any previously applied Mica/Acrylic.
+        assert_eq!(WindowBackdrop::None.dwm_backdrop_type(true, true), Some(1));
+        assert_eq!(WindowBackdrop::None.dwm_backdrop_type(true, false), Some(1));
+
+        // Active materials map to their Win32 `DWM_SYSTEMBACKDROP_TYPE` constants when `show == true`
+        // and collapse to `DWMSBT_NONE` (`1`) when `show == false`.
+        assert_eq!(WindowBackdrop::Auto.dwm_backdrop_type(true, true), Some(2));
+        assert_eq!(WindowBackdrop::Mica.dwm_backdrop_type(true, true), Some(2));
+        assert_eq!(WindowBackdrop::Acrylic.dwm_backdrop_type(true, true), Some(3));
+        assert_eq!(WindowBackdrop::MicaAlt.dwm_backdrop_type(true, true), Some(4));
+        for b in [
+            WindowBackdrop::Auto,
+            WindowBackdrop::Mica,
+            WindowBackdrop::Acrylic,
+            WindowBackdrop::MicaAlt,
+        ] {
+            assert_eq!(b.dwm_backdrop_type(true, false), Some(1));
+        }
     }
 }
