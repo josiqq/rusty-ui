@@ -16,6 +16,7 @@ use objc2_app_kit as _;
 #[cfg(all(target_os = "macos", feature = "os-backdrop"))]
 use objc2_foundation as _;
 
+pub mod components;
 pub mod effects;
 pub mod theme;
 pub mod utils;
