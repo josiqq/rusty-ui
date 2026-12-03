@@ -266,6 +266,7 @@ pub struct Slider<'a> {
     height: Option<f32>,
     width: Option<f32>,
     format: Option<Box<dyn Fn(f32) -> String + 'a>>,
+    show_bounds: bool,
 }
 
 impl<'a> Slider<'a> {
@@ -282,6 +283,7 @@ impl<'a> Slider<'a> {
             height: None,
             width: None,
             format: None,
+            show_bounds: false,
         }
     }
 
@@ -325,6 +327,11 @@ impl<'a> Slider<'a> {
         self
     }
 
+    pub fn show_bounds(mut self, show: bool) -> Self {
+        self.show_bounds = show;
+        self
+    }
+
     /// Renders the slider track and knob.
     pub fn show(self, ui: &mut Ui) -> Response {
         let mut lo = *self.range.start();
@@ -350,6 +357,9 @@ impl<'a> Slider<'a> {
         } else {
             *self.v = (*self.v).clamp(lo, hi);
         }
+
+        // Formatter is evaluated whenever provided
+        let formatted_val = self.format.as_ref().map(|fmt| fmt(*self.v));
 
         let w = self.width.unwrap_or_else(|| ui.available_width());
         let h = self.height.unwrap_or(26.0);
@@ -428,6 +438,56 @@ impl<'a> Slider<'a> {
         ui.painter()
             .circle_filled(knob + vec2(0.0, 1.0), knob_radius, colors::shade(0.25));
         ui.painter().circle_filled(knob, knob_radius, Color32::WHITE);
+
+        if ha > 0.0 {
+            if let Some(text) = &formatted_val {
+                let at = pos2(knob.x, track.top() - 12.0);
+                let layer = egui::LayerId::new(Order::Tooltip, resp.id.with("val_hint"));
+                ui.ctx().layer_painter(layer).text(
+                    at,
+                    Align2::CENTER_BOTTOM,
+                    text,
+                    typography::semibold(12.0),
+                    colors::with_alpha(ui.tokens().text, ha),
+                );
+            }
+        }
+
+        if self.show_bounds {
+            let lo_text = self
+                .format
+                .as_ref()
+                .map_or_else(|| format!("{lo:.0}"), |fmt| fmt(lo));
+            let hi_text = self
+                .format
+                .as_ref()
+                .map_or_else(|| format!("{hi:.0}"), |fmt| fmt(hi));
+            let text_y = track.center().y;
+            let (lo_pos, hi_pos) = if rtl {
+                (pos2(track.right() + 8.0, text_y), pos2(track.left() - 8.0, text_y))
+            } else {
+                (pos2(track.left() - 8.0, text_y), pos2(track.right() + 8.0, text_y))
+            };
+            let (lo_align, hi_align) = if rtl {
+                (Align2::LEFT_CENTER, Align2::RIGHT_CENTER)
+            } else {
+                (Align2::RIGHT_CENTER, Align2::LEFT_CENTER)
+            };
+            ui.painter().text(
+                lo_pos,
+                lo_align,
+                lo_text,
+                typography::regular(11.0),
+                ui.tokens().text_dim,
+            );
+            ui.painter().text(
+                hi_pos,
+                hi_align,
+                hi_text,
+                typography::regular(11.0),
+                ui.tokens().text_dim,
+            );
+        }
 
         resp.widget_info(|| {
             egui::WidgetInfo::slider(ui.is_enabled(), *self.v as f64, self.name)
@@ -511,9 +571,9 @@ impl<'a> VolumeSlider<'a> {
 
         if resp.hovered() {
             let scroll = Autoscroll::wheel_y(ui);
-            if scroll != 0.0 {
+            if scroll.is_finite() && scroll != 0.0 {
                 let nudge = (*self.vol + scroll / 600.0).clamp(0.0, 1.0);
-                if *self.vol != nudge {
+                if nudge.is_finite() && *self.vol != nudge {
                     *self.vol = nudge;
                     resp.mark_changed();
                 }
@@ -1921,6 +1981,7 @@ impl<'a> EqualizerBands<'a> {
                     let frac = k as f32 / n_samples as f32;
                     let x = rect.left() + gutter + frac * (rect.width() - gutter);
                     let db = curve_fn(frac);
+                    let db = if db.is_finite() { db } else { 0.0 };
                     pos2(x, y_of(db))
                 })
                 .collect();
@@ -1934,6 +1995,11 @@ impl<'a> EqualizerBands<'a> {
         let n_bands = self.bands.len();
 
         for i in 0..n_bands {
+            if !self.bands[i].is_finite() {
+                self.bands[i] = 0.0;
+            } else {
+                self.bands[i] = self.bands[i].clamp(-max_db, max_db);
+            }
             let x = x_of(i as f32);
             let col = Rect::from_min_max(
                 pos2(x - col_w / 2.0, top - 8.0),
@@ -2083,6 +2149,21 @@ mod tests {
                 .fill_from(0.0)
                 .show(ui);
             assert_eq!(bip_val, -3.0);
+
+            // Formatter closure invocation
+            let called_format = std::sync::atomic::AtomicBool::new(false);
+            let mut fmt_val = 5.0;
+            let _ = Slider::new(&mut fmt_val, 0.0..=10.0, "Formatted")
+                .format(|v| {
+                    called_format.store(true, std::sync::atomic::Ordering::Relaxed);
+                    format!("{v:.1} dB")
+                })
+                .show_bounds(true)
+                .show(ui);
+            assert!(
+                called_format.load(std::sync::atomic::Ordering::Relaxed),
+                "Slider::format closure must be invoked during show"
+            );
 
             let _ = toggle(ui, &mut on, "Enable feature");
         })
@@ -2238,6 +2319,33 @@ mod tests {
                 .max_db(12.0)
                 .show(ui);
             assert!(resp.rect.height() >= 100.0);
+
+            // Equalizer with NaN bands and NaN curve callback
+            let mut nan_bands = [
+                f32::NAN,
+                5.0,
+                f32::INFINITY,
+                -25.0,
+                f32::NEG_INFINITY,
+                0.0,
+                3.0,
+                -2.0,
+                1.0,
+                f32::NAN,
+            ];
+            let nan_curve = |_f: f32| f32::NAN;
+            let resp_nan = EqualizerBands::new(&mut nan_bands)
+                .curve(&nan_curve)
+                .max_db(12.0)
+                .show(ui);
+            assert!(resp_nan.rect.height() >= 100.0);
+            for (idx, b) in nan_bands.iter().enumerate() {
+                assert!(b.is_finite(), "Band {idx} must be finite, found {b}");
+                assert!(
+                    *b >= -12.0 && *b <= 12.0,
+                    "Band {idx} must be clamped to [-12, 12], found {b}"
+                );
+            }
         })
         .textures_delta
         .clear();
@@ -2331,6 +2439,16 @@ mod tests {
         .clear();
 
         assert!(vol >= 0.5, "Volume should increase or remain bounded");
+
+        // Non-finite volume input is safely sanitized to 1.0
+        let mut nan_vol = f32::NAN;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = volume_slider(ui, &mut nan_vol, "NaN Test");
+        })
+        .textures_delta
+        .clear();
+        assert!(nan_vol.is_finite(), "Volume must be finite");
+        assert_eq!(nan_vol, 1.0);
     }
 
     #[test]
