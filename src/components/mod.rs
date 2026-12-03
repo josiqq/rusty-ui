@@ -5,6 +5,7 @@
 
 pub mod badges;
 pub mod buttons;
+pub mod inputs;
 pub mod menus;
 pub mod tooltips;
 
@@ -18,6 +19,13 @@ pub use buttons::{
     IconButton, IntoHoldSecs, MoreButton, Pill, PillResponse, PlayPauseButton,
     icon_button, more_button, more_pill, pause_bars, pill, play_pause_glyph,
     play_triangle,
+};
+pub use inputs::{
+    Checkbox, ColorPicker, EqualizerBands, SearchInput, SearchMode, SegmentOption,
+    SegmentedControl, Select, Slider, Stepper, SwitchRow, TextField, Toggle, VolumeSlider,
+    checkbox, color_picker_button, dropdown_button, dropdown_list, eq_bands, from_hsv,
+    inline_filter_box, option_row, option_row_marked, search_field, segmented_control,
+    slider, stepper, switch_row, text_field, to_hsv, toggle, volume_slider,
 };
 pub use menus::{
     MenuIconItem, context_popup, menu_action, menu_body, menu_choice, menu_divider,
