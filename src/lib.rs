@@ -3,7 +3,6 @@
 //! `rusty-ui` — standalone desktop UI component, theme, shader, and shell library for `egui`.
 
 // Silence Rust 2024 `unused_crate_dependencies` for crates wired in upcoming modules.
-use log as _;
 use unicode_bidi as _;
 use unicode_normalization as _;
 
@@ -13,10 +12,6 @@ use eframe as _;
 use egui_extras as _;
 #[cfg(feature = "art-palette")]
 use image as _;
-#[cfg(feature = "system-fonts")]
-use memmap2 as _;
-#[cfg(feature = "system-fonts")]
-use skrifa as _;
 #[cfg(feature = "wgpu")]
 use wgpu as _;
 
@@ -32,3 +27,5 @@ use objc2_foundation as _;
 use windows as _;
 
 pub mod theme;
+
+pub use theme::{ThemeContextExt, ThemeUiExt, install};

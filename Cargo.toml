@@ -33,8 +33,8 @@ dbus = { version = "0.9", optional = true }
 default = ["desktop", "glow", "art-palette", "system-fonts", "os-backdrop"]
 images = ["dep:egui_extras"]
 art-palette = ["images", "dep:image"]
-glow = ["dep:eframe", "eframe/glow"]
-wgpu = ["dep:eframe", "dep:wgpu", "eframe/wgpu_no_default_features"]
+glow = ["dep:eframe", "eframe/glow", "eframe/wayland", "eframe/x11"]
+wgpu = ["dep:eframe", "dep:wgpu", "eframe/wgpu_no_default_features", "eframe/wayland", "eframe/x11"]
 system-fonts = ["dep:skrifa", "dep:memmap2"]
 desktop = [
     "glow",
