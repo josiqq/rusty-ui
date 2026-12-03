@@ -644,7 +644,6 @@ impl<'a> TopBar<'a> {
             // Suggestions Dropdown Popup
             let search_rect = s_resp.rect;
             if self.show_suggestions && !self.suggestions.is_empty() {
-                eprintln!("BEFORE AREA: show_suggestions={}", self.show_suggestions);
                 let popup_rect = Rect::from_min_size(
                     search_rect.left_bottom() + vec2(0.0, 4.0),
                     vec2(search_rect.width(), (self.suggestions.len() as f32 * 36.0 + 8.0).min(320.0)),
