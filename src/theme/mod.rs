@@ -352,10 +352,19 @@ fn applied_glass_id() -> Id {
     Id::unique("rusty_ui_theme_applied_glass")
 }
 
-/// Internal hook wired to `crate::effects::blur::glass_ready(ctx)` in Task 3.
+/// Returns whether GPU frosted glass blur is active for `ctx` and `state`.
 #[inline]
-pub(crate) fn glass_ready(_ctx: &egui::Context, _state: &ThemeState) -> bool {
-    false
+pub(crate) fn glass_ready(ctx: &egui::Context, state: &ThemeState) -> bool {
+    state.glass_enabled && crate::effects::blur::pipeline_installed(ctx)
+}
+
+/// Re-applies theme tokens and visuals when [`crate::effects::blur::install_glass`] or
+/// [`crate::effects::blur::destroy_glass`] changes `ctx`'s OpenGL blur availability.
+#[cfg(feature = "glow")]
+pub(crate) fn refresh_glass_state(ctx: &egui::Context) {
+    if let Some(state) = ctx.data(|d| d.get_temp::<Arc<ThemeState>>(state_id())) {
+        apply_state_to_context(ctx, &state);
+    }
 }
 
 pub(crate) fn context_motion_params(ctx: &egui::Context) -> (f32, f32, bool) {

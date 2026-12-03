@@ -6,14 +6,10 @@
 use unicode_bidi as _;
 use unicode_normalization as _;
 
-#[cfg(any(feature = "glow", feature = "wgpu", feature = "desktop"))]
+#[cfg(all(feature = "desktop", not(any(feature = "glow", feature = "wgpu"))))]
 use eframe as _;
 #[cfg(feature = "images")]
 use egui_extras as _;
-#[cfg(feature = "art-palette")]
-use image as _;
-#[cfg(feature = "wgpu")]
-use wgpu as _;
 
 #[cfg(all(target_os = "linux", feature = "linux-portal"))]
 use dbus as _;
@@ -23,9 +19,8 @@ use objc2 as _;
 use objc2_app_kit as _;
 #[cfg(all(target_os = "macos", feature = "os-backdrop"))]
 use objc2_foundation as _;
-#[cfg(all(target_os = "windows", feature = "os-backdrop"))]
-use windows as _;
 
+pub mod effects;
 pub mod theme;
 
 pub use theme::{ThemeContextExt, ThemeUiExt, install};
