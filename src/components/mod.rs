@@ -6,9 +6,18 @@
 pub mod badges;
 pub mod buttons;
 pub mod cards;
+pub mod dialogs;
 pub mod inputs;
 pub mod menus;
 pub mod tooltips;
+
+pub use dialogs::{
+    BatchAction, CommandPalette, ConfirmDialog, FloatingActionBar, FloatingBarOutput,
+    ModalDialog, PaletteItem, ShortcutRecordResult, ShortcutRecorderModal,
+    ShortcutRowResponse, ToastState, confirm_destructive, confirm_dialog,
+    dialog_buttons, dialog_check_row, fuzzy_score, modal_extras, modal_surface,
+    shortcut_binding_row, show_toast,
+};
 
 pub use cards::{
     BannerHeader, CardImage, CardResponse, FeaturedCard, GalleryCard, HeroHeader,
