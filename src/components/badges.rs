@@ -185,6 +185,28 @@ impl<'a> Chip<'a> {
             SegmentPos::Last => base_radius,
         };
 
+        let rad_u8 = if radius.is_finite() {
+            radius.clamp(0.0, 255.0).round() as u8
+        } else {
+            0
+        };
+        let cr = match self.segment {
+            SegmentPos::First => CornerRadius {
+                nw: rad_u8,
+                sw: rad_u8,
+                ne: 2,
+                se: 2,
+            },
+            SegmentPos::Last => CornerRadius {
+                nw: 2,
+                sw: 2,
+                ne: rad_u8,
+                se: rad_u8,
+            },
+            SegmentPos::Middle => CornerRadius::same(2),
+            SegmentPos::None => CornerRadius::same(rad_u8),
+        };
+
         let accent = self.accent.unwrap_or_else(|| ui.tokens().accent);
 
         let (on_fill, on_fg) = match effective_style {
@@ -222,29 +244,7 @@ impl<'a> Chip<'a> {
 
         // Draw background
         if effective_style != ChipStyle::Underline || fill != Color32::TRANSPARENT {
-            match self.segment {
-                SegmentPos::First => {
-                    let corners = CornerRadius {
-                        nw: radius as u8,
-                        sw: radius as u8,
-                        ne: 2,
-                        se: 2,
-                    };
-                    ui.painter().rect(r, corners, fill, Stroke::NONE, StrokeKind::Inside);
-                }
-                SegmentPos::Last => {
-                    let corners = CornerRadius {
-                        nw: 2,
-                        sw: 2,
-                        ne: radius as u8,
-                        se: radius as u8,
-                    };
-                    ui.painter().rect(r, corners, fill, Stroke::NONE, StrokeKind::Inside);
-                }
-                _ => {
-                    ui.painter().rect_filled(r, radius, fill);
-                }
-            }
+            ui.painter().rect(r, cr, fill, Stroke::NONE, StrokeKind::Inside);
         }
 
         // Underline style indicator
@@ -263,14 +263,14 @@ impl<'a> Chip<'a> {
             let stroke_alpha = (0.35 * (1.0 - s) + 0.65 * s).clamp(0.0, 1.0);
             ui.painter().rect_stroke(
                 r,
-                radius,
+                cr,
                 Stroke::new(1.0, colors::with_alpha(accent, stroke_alpha)),
                 StrokeKind::Inside,
             );
         } else if chips.border > 0.0 {
             ui.painter().rect_stroke(
                 r,
-                radius,
+                cr,
                 Stroke::new(1.0, ui.tokens().glass(chips.border)),
                 StrokeKind::Inside,
             );
@@ -933,13 +933,25 @@ impl<'a> SpinningDisc<'a> {
             ui.ctx().request_repaint();
         }
 
-        paint_disc(ui, rect.center(), self.radius, angle, self.tint);
+        paint_disc_with_label(ui, rect.center(), self.radius, angle, self.tint, self.label_text);
         resp
     }
 }
 
 /// Paints a vinyl platter with concentric sound grooves, a center label, and a spindle hole.
 pub fn paint_disc(ui: &Ui, center: Pos2, r: f32, angle: f32, tint: Color32) {
+    paint_disc_with_label(ui, center, r, angle, tint, None);
+}
+
+/// Paints a vinyl platter with concentric sound grooves, a center label (optionally rendering label text), and a spindle hole.
+pub fn paint_disc_with_label(
+    ui: &Ui,
+    center: Pos2,
+    r: f32,
+    angle: f32,
+    tint: Color32,
+    label_text: Option<&str>,
+) {
     // 1. Vinyl base platter
     ui.painter()
         .circle_filled(center, r, Color32::from_gray(18));
@@ -968,7 +980,78 @@ pub fn paint_disc(ui: &Ui, center: Pos2, r: f32, angle: f32, tint: Color32) {
         Color32::from_rgba_unmultiplied(255, 255, 255, 60),
     );
 
+    // Render center label text if requested and disc radius is large enough
+    if let Some(text) = label_text {
+        if !text.is_empty() && r >= 24.0 {
+            let font_size = (label_r * 0.32).clamp(7.5, 13.0);
+            let font = typography::semibold(font_size);
+            let text_color = colors::on_fill(label_c);
+            let g = galley(ui, text, font, text_color, label_r * 1.7);
+            let text_pos = pos2(
+                center.x - g.size().x / 2.0,
+                center.y - label_r * 0.5 - g.size().y / 2.0,
+            );
+            ui.painter().galley(text_pos, g, text_color);
+        }
+    }
+
     // 4. Center spindle hole
     ui.painter()
         .circle_filled(center, (r * 0.08).max(2.0), Color32::from_gray(8));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spinning_disc_with_label_renders_cleanly() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            SpinningDisc::new().radius(32.0).label("Side A").show(ui);
+        });
+        let meshes = ctx.tessellate(out.shapes, out.pixels_per_point);
+        out.textures_delta.clear();
+        assert!(!meshes.is_empty());
+        for clipped in &meshes {
+            if let egui::epaint::Primitive::Mesh(mesh) = &clipped.primitive {
+                for v in &mesh.vertices {
+                    assert!(v.pos.x.is_finite() && v.pos.y.is_finite());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn segmented_outline_chip_renders_cleanly_with_extreme_radius() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            Chip::new("Filter", true)
+                .style(ChipStyle::Outline)
+                .radius(500.0)
+                .segment_first(true)
+                .show(ui);
+            Chip::new("Middle", false)
+                .style(ChipStyle::Outline)
+                .radius(f32::NAN)
+                .show(ui);
+            Chip::new("Last", false)
+                .style(ChipStyle::Outline)
+                .radius(16.0)
+                .segment_last(true)
+                .show(ui);
+        });
+        let meshes = ctx.tessellate(out.shapes, out.pixels_per_point);
+        out.textures_delta.clear();
+        assert!(!meshes.is_empty());
+        for clipped in &meshes {
+            if let egui::epaint::Primitive::Mesh(mesh) = &clipped.primitive {
+                for v in &mesh.vertices {
+                    assert!(v.pos.x.is_finite() && v.pos.y.is_finite());
+                }
+            }
+        }
+    }
 }

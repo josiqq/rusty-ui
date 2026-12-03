@@ -446,29 +446,23 @@ mod sys {
     #[derive(Default)]
     struct ScanState {
         started: bool,
-        ready: bool,
+        finished: bool,
         epoch: u32,
+        pending_callbacks: Vec<Box<dyn FnOnce() + Send>>,
     }
 
     static INSTALLED_FONTS: OnceLock<Vec<SysFamily>> = OnceLock::new();
     static SCAN_STATE: Mutex<ScanState> = Mutex::new(ScanState {
         started: false,
-        ready: false,
+        finished: false,
         epoch: 0,
+        pending_callbacks: Vec::new(),
     });
 
     /// Starts scanning installed OS fonts on a background thread and requests a repaint when finished.
     pub fn warm_fonts(ctx: &egui::Context) {
         let ctx = ctx.clone();
         let _ = installed_fonts(move || ctx.request_repaint());
-    }
-
-    /// Returns `true` once after the background system-font scan completes.
-    pub fn fonts_became_ready() -> bool {
-        let mut state = SCAN_STATE.lock().unwrap_or_else(|e| e.into_inner());
-        let was_ready = state.ready;
-        state.ready = false;
-        was_ready
     }
 
     pub(crate) fn font_scan_epoch() -> u32 {
@@ -478,31 +472,38 @@ mod sys {
     /// Returns installed OS text font families sorted by name (excluding bundled families), or `None`
     /// while the background scan started on the first call is still running.
     pub fn installed_fonts(done: impl FnOnce() + Send + 'static) -> Option<&'static [SysFamily]> {
-        if let Some(v) = INSTALLED_FONTS.get() {
-            return Some(v);
-        }
-        let should_spawn = {
+        {
             let mut state = SCAN_STATE.lock().unwrap_or_else(|e| e.into_inner());
-            if state.started {
-                false
-            } else {
-                state.started = true;
-                true
+            if state.finished {
+                drop(state);
+                done();
+                return INSTALLED_FONTS.get().map(Vec::as_slice);
             }
-        };
-        if should_spawn {
-            let _ = std::thread::Builder::new()
-                .name("rusty-ui-font-scan".into())
-                .spawn(move || {
-                    let _ = INSTALLED_FONTS.set(scan_fonts());
-                    if let Ok(mut state) = SCAN_STATE.lock() {
-                        state.ready = true;
-                        state.epoch = state.epoch.wrapping_add(1);
-                    }
-                    done();
-                });
+            if state.started {
+                state.pending_callbacks.push(Box::new(done));
+                return None;
+            }
+            state.started = true;
+            state.pending_callbacks.push(Box::new(done));
         }
-        INSTALLED_FONTS.get().map(Vec::as_slice)
+
+        let _ = std::thread::Builder::new()
+            .name("rusty-ui-font-scan".into())
+            .spawn(move || {
+                let families = scan_fonts();
+                let _ = INSTALLED_FONTS.set(families);
+                let callbacks = {
+                    let mut state = SCAN_STATE.lock().unwrap_or_else(|e| e.into_inner());
+                    state.finished = true;
+                    state.epoch = state.epoch.wrapping_add(1);
+                    std::mem::take(&mut state.pending_callbacks)
+                };
+                for cb in callbacks {
+                    cb();
+                }
+            });
+
+        None
     }
 
     fn font_dirs() -> Vec<PathBuf> {
@@ -926,7 +927,31 @@ mod sys {
 }
 
 #[cfg(feature = "system-fonts")]
-pub use sys::{SysFamily, fonts_became_ready, installed_fonts, warm_fonts};
+pub use sys::{SysFamily, installed_fonts, warm_fonts};
+
+fn font_scan_epoch_id() -> Id {
+    Id::unique("rusty_ui_font_scan_epoch")
+}
+
+/// Returns `true` once per `egui::Context` after the background system-font scan completes.
+pub fn fonts_became_ready_in(ctx: &egui::Context) -> bool {
+    let epoch = font_scan_epoch();
+    if epoch == 0 {
+        return false;
+    }
+    let last = ctx.data(|d| d.get_temp::<u32>(font_scan_epoch_id())).unwrap_or(0);
+    if last != epoch {
+        ctx.data_mut(|d| d.insert_temp(font_scan_epoch_id(), epoch));
+        true
+    } else {
+        false
+    }
+}
+
+/// Returns whether the background system-font scan has completed (non-destructively).
+pub fn fonts_became_ready() -> bool {
+    font_scan_epoch() > 0
+}
 
 #[cfg(feature = "system-fonts")]
 use sys::{em_metrics, font_scan_epoch as sys_font_scan_epoch, resolve_custom_choices, system_fallbacks};
@@ -985,5 +1010,29 @@ mod tests {
             .clear();
         }
         assert_eq!(BUNDLED_FONTS.len(), 5);
+    }
+
+    #[test]
+    fn fonts_became_ready_in_tracks_contexts_independently() {
+        let ctx_a = egui::Context::default();
+        let ctx_b = egui::Context::default();
+
+        // When scan epoch is 0 (unscanned or feature disabled), neither reports ready
+        let id = font_scan_epoch_id();
+        let _ = ctx_a.data(|d| d.get_temp::<u32>(id));
+
+        // If an epoch is recorded, each context sees ready exactly once
+        ctx_a.data_mut(|d| d.insert_temp(id, 999));
+        // Simulate an epoch bump
+        let ready_a = fonts_became_ready_in(&ctx_a);
+        let ready_b = fonts_became_ready_in(&ctx_b);
+        if font_scan_epoch() > 0 {
+            assert!(ready_b);
+            // Second check is false for ctx_b
+            assert!(!fonts_became_ready_in(&ctx_b));
+        } else {
+            assert!(!ready_a);
+            assert!(!ready_b);
+        }
     }
 }

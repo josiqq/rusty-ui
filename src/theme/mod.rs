@@ -727,6 +727,7 @@ impl ThemeContextExt for egui::Context {
 struct ScopeGuard {
     ctx: egui::Context,
     prev_ctx_visuals: egui::Visuals,
+    prev_state: Arc<ThemeState>,
 }
 
 impl Drop for ScopeGuard {
@@ -735,8 +736,15 @@ impl Drop for ScopeGuard {
             d.get_temp_mut_or_default::<Vec<ThemeOverride>>(overrides_id())
                 .pop();
         });
-        let prev = std::mem::take(&mut self.prev_ctx_visuals);
-        self.ctx.global_style_mut(|s| s.visuals = prev);
+        let current_state = self.ctx.theme_state();
+        if Arc::ptr_eq(&self.prev_state, &current_state) {
+            let prev = std::mem::take(&mut self.prev_ctx_visuals);
+            self.ctx.global_style_mut(|s| s.visuals = prev);
+        } else {
+            let resolved = resolve_theme(&self.ctx);
+            let visuals = build_visuals(&resolved.preset, &resolved.tokens);
+            self.ctx.global_style_mut(|s| s.visuals = visuals);
+        }
     }
 }
 
@@ -748,6 +756,7 @@ fn with_override<R>(
     let ctx = ui.ctx().clone();
     let prev_ui_visuals = ui.style().visuals.clone();
     let prev_ctx_visuals = ctx.global_style().visuals.clone();
+    let prev_state = ctx.theme_state();
 
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<ThemeOverride>>(overrides_id())
@@ -756,6 +765,7 @@ fn with_override<R>(
     let guard = ScopeGuard {
         ctx: ctx.clone(),
         prev_ctx_visuals,
+        prev_state: prev_state.clone(),
     };
 
     let scoped = resolve_theme(&ctx);
@@ -765,7 +775,12 @@ fn with_override<R>(
 
     let out = f(ui);
     drop(guard);
-    ui.style_mut().visuals = prev_ui_visuals;
+    let current_state = ui.ctx().theme_state();
+    if Arc::ptr_eq(&prev_state, &current_state) {
+        ui.style_mut().visuals = prev_ui_visuals;
+    } else {
+        ui.style_mut().visuals = ui.ctx().global_style().visuals.clone();
+    }
     out
 }
 
@@ -1316,5 +1331,24 @@ mod tests {
         };
         assert_eq!(pulled_past_top(true), 0.0);
         assert!(pulled_past_top(false) > 10.0);
+    }
+
+    #[test]
+    fn theme_mutation_inside_override_scope_survives_scope_exit() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        assert_eq!(ctx.preset().id, "rusty-ui");
+
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.with_dark_mode(|ui| {
+                ui.ctx().set_preset("minimal-ink");
+                ui.ctx().update_theme(|t| t.appearance = Appearance::Light);
+            });
+        });
+        out.textures_delta.clear();
+
+        assert_eq!(ctx.preset().id, "minimal-ink");
+        assert!(ctx.ui_theme().light);
+        assert!(!ctx.global_style().visuals.dark_mode);
     }
 }

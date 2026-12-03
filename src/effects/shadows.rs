@@ -9,23 +9,33 @@ use crate::theme::colors;
 
 /// Paints a soft downward-offset drop shadow (`offset_y = blur * 0.35`) beneath `rect`.
 pub fn soft_shadow(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32) {
+    let r = if radius.is_finite() {
+        radius.clamp(0.0, 1e5)
+    } else {
+        0.0
+    };
     let b = if blur.is_finite() {
-        blur.clamp(0.0, 255.0)
+        blur.clamp(0.0, 1e5).clamp(0.0, 255.0)
     } else {
         0.0
     };
     let drop = (b * 0.35).round().clamp(-128.0, 127.0) as i8;
-    shadow_dropped(ui, rect, radius, b, alpha, drop);
+    shadow_dropped(ui, rect, r, b, alpha, drop);
 }
 
 /// Paints a soft shadow directly aligned with `rect` (`offset_y = 0`), for callers applying their own offset.
 pub fn soft_shadow_placed(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32) {
-    let b = if blur.is_finite() {
-        blur.clamp(0.0, 255.0)
+    let r = if radius.is_finite() {
+        radius.clamp(0.0, 1e5)
     } else {
         0.0
     };
-    shadow_dropped(ui, rect, radius, b, alpha, 0);
+    let b = if blur.is_finite() {
+        blur.clamp(0.0, 1e5).clamp(0.0, 255.0)
+    } else {
+        0.0
+    };
+    shadow_dropped(ui, rect, r, b, alpha, 0);
 }
 
 /// Paints a smooth radial shadow behind a circular disc of radius `r`, fading out over `blur` points past its edge.
@@ -42,11 +52,26 @@ pub fn disc_shadow(ui: &Ui, center: Pos2, r: f32, blur: f32, alpha: f32) {
         return;
     }
 
+    let r = r.clamp(0.0, 1e5);
+    let blur = blur.clamp(0.0, 1e5);
+    let inner = (r - 4.0).max(0.0);
+    let span = (r + blur - inner).max(0.0);
+    if !span.is_finite() {
+        return;
+    }
+    let max_r = inner + span;
+    if !max_r.is_finite()
+        || !(center.x - max_r).is_finite()
+        || !(center.x + max_r).is_finite()
+        || !(center.y - max_r).is_finite()
+        || !(center.y + max_r).is_finite()
+    {
+        return;
+    }
+
     const RINGS: usize = 8;
     const STEPS: usize = 120;
     let mut mesh = Mesh::default();
-    let inner = (r - 4.0).max(0.0);
-    let span = (r + blur - inner).max(0.0);
 
     for ring in 0..=RINGS {
         let t = ring as f32 / RINGS as f32;
@@ -55,7 +80,11 @@ pub fn disc_shadow(ui: &Ui, center: Pos2, r: f32, blur: f32, alpha: f32) {
         let col = colors::shade(alpha * fade);
         for i in 0..STEPS {
             let (s, c) = (i as f32 / STEPS as f32 * std::f32::consts::TAU).sin_cos();
-            mesh.colored_vertex(center + vec2(c, s) * ring_r, col);
+            let vpos = center + vec2(c, s) * ring_r;
+            if !vpos.x.is_finite() || !vpos.y.is_finite() {
+                return;
+            }
+            mesh.colored_vertex(vpos, col);
         }
     }
     let at = |ring: usize, i: usize| (ring * STEPS + i % STEPS) as u32;
@@ -72,14 +101,19 @@ fn shadow_dropped(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32, drop:
     if !is_valid_rect(rect) || !alpha.is_finite() || alpha <= 0.0 {
         return;
     }
+    let b = blur.clamp(0.0, 1e5).clamp(0.0, 255.0);
+    let expanded = rect.expand(b + (drop.unsigned_abs() as f32));
+    if !is_valid_rect(expanded) || !expanded.width().is_finite() || !expanded.height().is_finite() {
+        return;
+    }
     let cr = if radius.is_finite() {
-        radius.clamp(0.0, 255.0) as u8
+        radius.clamp(0.0, 1e5).clamp(0.0, 255.0) as u8
     } else {
         0
     };
     let s = egui::epaint::Shadow {
         offset: [0, drop],
-        blur: blur.clamp(0.0, 255.0) as u8,
+        blur: b as u8,
         spread: 0,
         color: colors::shade(alpha),
     };
@@ -89,6 +123,7 @@ fn shadow_dropped(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32, drop:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::pos2;
 
     #[test]
     fn shadows_emit_finite_shapes_and_ignore_degenerate_bounds() {
@@ -108,6 +143,13 @@ mod tests {
             soft_shadow_placed(ui, rect, 8.0, 16.0, 0.0);
             disc_shadow(ui, egui::pos2(f32::NAN, 0.0), 20.0, 10.0, 0.5);
             disc_shadow(ui, Pos2::ZERO, -5.0, 10.0, 0.5);
+
+            // Near-f32::MAX inputs must be clamped safely or discarded without emitting non-finite Pos2 vertices.
+            let huge_rect = Rect::from_min_max(pos2(-f32::MAX, -f32::MAX), pos2(f32::MAX, f32::MAX));
+            soft_shadow(ui, huge_rect, f32::MAX / 2.0, f32::MAX / 2.0, 0.5);
+            soft_shadow_placed(ui, huge_rect, f32::MAX / 2.0, f32::MAX / 2.0, 0.5);
+            disc_shadow(ui, egui::pos2(80.0, 80.0), f32::MAX / 2.0, f32::MAX / 2.0, 0.5);
+            disc_shadow(ui, egui::pos2(f32::MAX, f32::MAX), 20.0, 10.0, 0.5);
         });
 
         let meshes = ctx.tessellate(out.shapes, out.pixels_per_point);

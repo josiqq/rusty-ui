@@ -81,7 +81,7 @@ pub fn modal_extras(ctx: &egui::Context, id: Id) {
 
     if let Some(glass) = look.app.glass.dialog {
         if crate::effects::blur::glass_ready(ctx) {
-            let frost_layer = egui::LayerId::new(egui::Order::Middle, Id::unique("dialog-frost"));
+            let frost_layer = egui::LayerId::new(egui::Order::Middle, id.with("frost"));
             ctx.move_to_top(frost_layer);
             let r = Rect::from_center_size(rect.center(), rect.size() * scale);
             crate::effects::blur::frost(

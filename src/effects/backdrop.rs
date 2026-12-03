@@ -596,9 +596,10 @@ impl KawarpBackground {
     /// Compiles and registers the WebGPU `Kawarp` WGSL pipeline in `rs`.
     #[cfg(feature = "wgpu")]
     pub fn new_wgpu(rs: &eframe::egui_wgpu::RenderState) -> Self {
-        install_kawarp_wgpu(rs);
+        let instance_id = NEXT_BG_ID.fetch_add(1, Ordering::Relaxed);
+        install_kawarp_wgpu(rs, instance_id);
         Self {
-            instance_id: NEXT_BG_ID.fetch_add(1, Ordering::Relaxed),
+            instance_id,
             #[cfg(feature = "glow")]
             gl: Arc::new(Mutex::new(None)),
             wgpu_active: true,
@@ -693,6 +694,7 @@ impl KawarpBackground {
             painter.add(eframe::egui_wgpu::Callback::new_paint_callback(
                 rect,
                 KawarpWgpuPaint {
+                    instance_id: self.instance_id,
                     pending: self.pending.clone(),
                     live: self.live.clone(),
                     rect,
@@ -1233,8 +1235,15 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
 const WGPU_DRAWS: usize = 8;
 
 #[cfg(feature = "wgpu")]
-struct KawarpWgpu {
+struct KawarpWgpuRegistry {
     pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    instances: std::collections::HashMap<u64, KawarpWgpuInstance>,
+}
+
+#[cfg(feature = "wgpu")]
+struct KawarpWgpuInstance {
     tex: [wgpu::Texture; 2],
     draws: Vec<KawarpWgpuDraw>,
     next: usize,
@@ -1248,75 +1257,12 @@ struct KawarpWgpuDraw {
 }
 
 #[cfg(feature = "wgpu")]
-fn install_kawarp_wgpu(rs: &eframe::egui_wgpu::RenderState) {
-    let device = &rs.device;
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("rusty-ui-kawarp"),
-        source: wgpu::ShaderSource::Wgsl(KAWARP_WGSL.into()),
-    });
-    let texture_entry = |binding| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            multisampled: false,
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-        },
-        count: None,
-    };
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("rusty-ui-kawarp"),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            texture_entry(1),
-            texture_entry(2),
-            wgpu::BindGroupLayoutEntry {
-                binding: 3,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-        ],
-    });
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("rusty-ui-kawarp"),
-        bind_group_layouts: &[Some(&layout)],
-        immediate_size: 0,
-    });
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("rusty-ui-kawarp"),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs_main"),
-            buffers: &[],
-            compilation_options: Default::default(),
-        },
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs_main"),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: rs.target_format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-            compilation_options: Default::default(),
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
+fn create_kawarp_instance(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+) -> KawarpWgpuInstance {
     let tex = [0, 1].map(|_| {
         device.create_texture(&wgpu::TextureDescriptor {
             label: Some("rusty-ui-kawarp-art"),
@@ -1333,12 +1279,6 @@ fn install_kawarp_wgpu(rs: &eframe::egui_wgpu::RenderState) {
             view_formats: &[],
         })
     });
-    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("rusty-ui-kawarp"),
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        ..Default::default()
-    });
     let views = tex.each_ref().map(|t| t.create_view(&Default::default()));
     let draws = (0..WGPU_DRAWS)
         .map(|_| {
@@ -1351,7 +1291,7 @@ fn install_kawarp_wgpu(rs: &eframe::egui_wgpu::RenderState) {
             let groups = [0, 1].map(|i| {
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("rusty-ui-kawarp"),
-                    layout: &layout,
+                    layout,
                     entries: &[
                         wgpu::BindGroupEntry {
                             binding: 0,
@@ -1367,7 +1307,7 @@ fn install_kawarp_wgpu(rs: &eframe::egui_wgpu::RenderState) {
                         },
                         wgpu::BindGroupEntry {
                             binding: 3,
-                            resource: wgpu::BindingResource::Sampler(&sampler),
+                            resource: wgpu::BindingResource::Sampler(sampler),
                         },
                     ],
                 })
@@ -1378,18 +1318,105 @@ fn install_kawarp_wgpu(rs: &eframe::egui_wgpu::RenderState) {
 
     let idle = Art::idle();
     for t in &tex {
-        upload_wgpu(&rs.queue, t, &idle);
+        upload_wgpu(queue, t, &idle);
     }
-    rs.renderer
-        .write()
-        .callback_resources
-        .insert(KawarpWgpu {
-            pipeline,
-            tex,
-            draws,
-            next: 0,
-            cur: 0,
+    KawarpWgpuInstance {
+        tex,
+        draws,
+        next: 0,
+        cur: 0,
+    }
+}
+
+#[cfg(feature = "wgpu")]
+fn install_kawarp_wgpu(rs: &eframe::egui_wgpu::RenderState, instance_id: u64) {
+    let mut renderer = rs.renderer.write();
+    if renderer.callback_resources.get::<KawarpWgpuRegistry>().is_none() {
+        let device = &rs.device;
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("rusty-ui-kawarp"),
+            source: wgpu::ShaderSource::Wgsl(KAWARP_WGSL.into()),
         });
+        let texture_entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                multisampled: false,
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("rusty-ui-kawarp"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                texture_entry(1),
+                texture_entry(2),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("rusty-ui-kawarp"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("rusty-ui-kawarp"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: rs.target_format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("rusty-ui-kawarp"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        renderer.callback_resources.insert(KawarpWgpuRegistry {
+            pipeline,
+            layout,
+            sampler,
+            instances: std::collections::HashMap::new(),
+        });
+    }
+
+    let registry = renderer.callback_resources.get_mut::<KawarpWgpuRegistry>().unwrap();
+    let instance = create_kawarp_instance(&rs.device, &rs.queue, &registry.layout, &registry.sampler);
+    registry.instances.insert(instance_id, instance);
 }
 
 #[cfg(feature = "wgpu")]
@@ -1420,6 +1447,7 @@ fn upload_wgpu(queue: &wgpu::Queue, tex: &wgpu::Texture, art: &Art) {
 
 #[cfg(feature = "wgpu")]
 struct KawarpWgpuPaint {
+    instance_id: u64,
     pending: Arc<Mutex<Option<Art>>>,
     live: Arc<Mutex<Option<Art>>>,
     rect: Rect,
@@ -1437,7 +1465,10 @@ impl eframe::egui_wgpu::CallbackTrait for KawarpWgpuPaint {
         _encoder: &mut wgpu::CommandEncoder,
         resources: &mut eframe::egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
-        let Some(s) = resources.get_mut::<KawarpWgpu>() else {
+        let Some(registry) = resources.get_mut::<KawarpWgpuRegistry>() else {
+            return Vec::new();
+        };
+        let Some(s) = registry.instances.get_mut(&self.instance_id) else {
             return Vec::new();
         };
         if let Some(art) = self.pending.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -1477,10 +1508,13 @@ impl eframe::egui_wgpu::CallbackTrait for KawarpWgpuPaint {
         pass: &mut wgpu::RenderPass<'static>,
         resources: &eframe::egui_wgpu::CallbackResources,
     ) {
-        let Some(s) = resources.get::<KawarpWgpu>() else {
+        let Some(registry) = resources.get::<KawarpWgpuRegistry>() else {
             return;
         };
-        pass.set_pipeline(&s.pipeline);
+        let Some(s) = registry.instances.get(&self.instance_id) else {
+            return;
+        };
+        pass.set_pipeline(&registry.pipeline);
         let draw = &s.draws[self.draw.load(Ordering::Relaxed)];
         pass.set_bind_group(0, &draw.groups[s.cur], &[]);
         pass.draw(0..3, 0..1);
@@ -1656,7 +1690,7 @@ fn window_backdrop_id() -> Id {
 }
 
 #[cfg(all(target_os = "windows", feature = "os-backdrop"))]
-pub fn windows_build() -> Option<u32> {
+fn windows_build() -> Option<u32> {
     use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
     use windows::core::w;
 

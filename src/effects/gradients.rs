@@ -17,11 +17,13 @@ pub(crate) fn is_finite_rect(rect: Rect) -> bool {
         && rect.min.y.is_finite()
         && rect.max.x.is_finite()
         && rect.max.y.is_finite()
+        && rect.width().is_finite()
+        && rect.height().is_finite()
 }
 
 #[inline]
 pub(crate) fn is_valid_rect(rect: Rect) -> bool {
-    is_finite_rect(rect) && rect.is_positive()
+    is_finite_rect(rect) && rect.is_positive() && rect.width().is_finite() && rect.height().is_finite()
 }
 
 /// Paints a four-corner color mesh (`[left_top, right_top, left_bottom, right_bottom]`) over `rect`.
@@ -216,14 +218,11 @@ pub fn squircle(rect: Rect, r: f32) -> Vec<Pos2> {
     }
     const STEPS: usize = 10;
     let half_min = (rect.width() * 0.5).min(rect.height() * 0.5);
-    let r = if r.is_nan() {
+    if !half_min.is_finite() || half_min <= 0.0 {
+        return Vec::new();
+    }
+    let r = if !r.is_finite() || r <= 0.0 {
         0.0
-    } else if r.is_infinite() {
-        if r.is_sign_positive() {
-            half_min
-        } else {
-            0.0
-        }
     } else {
         r.clamp(0.0, half_min)
     };
@@ -288,17 +287,24 @@ pub fn paint_squircle_image(
     if pts.len() < 3 {
         return;
     }
+    let c = rect.center();
+    if !c.x.is_finite() || !c.y.is_finite() {
+        return;
+    }
     let uv_at = |p: Pos2| {
         pos2(
             egui::remap(p.x, rect.x_range(), uv.x_range()),
             egui::remap(p.y, rect.y_range(), uv.y_range()),
         )
     };
+    let uv_c = uv_at(c);
+    if !uv_c.x.is_finite() || !uv_c.y.is_finite() {
+        return;
+    }
     let mut mesh = Mesh::with_texture(tex);
-    let c = rect.center();
     mesh.vertices.push(egui::epaint::Vertex {
         pos: c,
-        uv: uv_at(c),
+        uv: uv_c,
         color: tint,
     });
     let n = pts.len() as u32;
@@ -309,20 +315,28 @@ pub fn paint_squircle_image(
         0.7
     };
     for p in &pts {
+        let uv_p = uv_at(*p);
+        if !p.x.is_finite() || !p.y.is_finite() || !uv_p.x.is_finite() || !uv_p.y.is_finite() {
+            return;
+        }
         mesh.vertices.push(egui::epaint::Vertex {
             pos: *p,
-            uv: uv_at(*p),
+            uv: uv_p,
             color: tint,
         });
     }
     for p in &pts {
         let d = *p - c;
         let len = d.length();
-        let dir = if len > 1e-6 { d / len } else { Vec2::ZERO };
+        let dir = if len > 1e-6 && len.is_finite() { d / len } else { Vec2::ZERO };
         let out = *p + dir * feather;
+        let uv_p = uv_at(*p);
+        if !out.x.is_finite() || !out.y.is_finite() {
+            return;
+        }
         mesh.vertices.push(egui::epaint::Vertex {
             pos: out,
-            uv: uv_at(*p),
+            uv: uv_p,
             color: Color32::TRANSPARENT,
         });
     }
@@ -350,6 +364,7 @@ mod tests {
             (egui::vec2(40.0, 20.0), -15.0),
             (egui::vec2(40.0, 20.0), f32::NAN),
             (egui::vec2(40.0, 20.0), f32::INFINITY),
+            (egui::vec2(40.0, 20.0), f32::MAX / 2.0),
             (egui::vec2(f32::NAN, 20.0), 8.0),
         ] {
             let rect = Rect::from_min_size(Pos2::ZERO, size);
@@ -376,6 +391,12 @@ mod tests {
                 );
             }
         }
+
+        // Near-f32::MAX bounds overflowing width/height to infinity must return empty/finite points
+        let huge_rect = Rect::from_min_max(pos2(-f32::MAX, -f32::MAX), pos2(f32::MAX, f32::MAX));
+        let huge_pts = squircle(huge_rect, f32::MAX / 2.0);
+        assert!(huge_pts.is_empty(), "overflowing rect width/height must yield empty squircle");
+        assert!(huge_pts.iter().all(|p| p.x.is_finite() && p.y.is_finite()));
     }
 
     #[test]
