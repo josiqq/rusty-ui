@@ -562,9 +562,36 @@ pub fn run_desktop(
     let smoke_requested = config.smoke_frames.is_some() || env_smoke || cli_smoke;
     let smoke_frames = config.smoke_frames.unwrap_or(5);
 
-    // Detect display server availability on Linux
+    // Detect display server availability on Linux (verifying socket presence when env var is set)
     let has_display = if cfg!(target_os = "linux") {
-        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+        let wayland_ok = if let Some(wayland_disp) = std::env::var_os("WAYLAND_DISPLAY") {
+            if let Some(xdg) = std::env::var_os("XDG_RUNTIME_DIR") {
+                std::path::Path::new(&xdg).join(wayland_disp).exists()
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        let x11_ok = if let Ok(display) = std::env::var("DISPLAY") {
+            if let Some(colon) = display.find(':') {
+                let rest = &display[colon + 1..];
+                let num: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if !num.is_empty() {
+                    let sock = format!("/tmp/.X11-unix/X{}", num);
+                    std::path::Path::new(&sock).exists()
+                } else {
+                    true
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        wayland_ok || x11_ok
     } else {
         true
     };

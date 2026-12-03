@@ -50,3 +50,16 @@ desktop = [
 ]
 os-backdrop = ["dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 linux-portal = ["dep:dbus"]
+
+[[example]]
+name = "showcase"
+required-features = ["desktop"]
+
+[[example]]
+name = "player_bar"
+required-features = ["desktop"]
+
+[[example]]
+name = "desktop_shell"
+required-features = ["desktop"]
+

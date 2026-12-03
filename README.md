@@ -1,0 +1,198 @@
+# `rusty-ui`
+
+[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
+
+A standalone desktop UI component studio, theme engine, shader backdrop, and shell library built on top of [egui](https://github.com/emilk/egui) and [eframe](https://github.com/emilk/egui/tree/master/crates/eframe).
+
+Derived from the battle-tested, high-fidelity UI layer of **[ytm-rs](https://github.com/grapedjuice/ytm-rs)**, `rusty-ui` decouples all visual widgets, multi-stop spring physics, GPU Dual-Kawase frosted glass blur, animated `Kawarp` domain-warped backdrops, context-scoped theme management, and frameless window controls into an ergonomic, domain-independent Rust UI crate.
+
+---
+
+## Visual Highlights & Core Capabilities
+
+- **Zero Mutable Global State:** Complete contextual theme isolation across multiple contexts and windows (`ctx.theme_state()`, `ctx.ui_theme()`, `ctx.set_preset()`).
+- **Dual-Kawase Frosted Glass (`frost`):** True GPU-accelerated frosted glass blur for menus, modals, toasts, sidebars, and floating player bars under OpenGL (`glow`), with translucent solid fallbacks on WebGPU and CPU.
+- **`Kawarp` Animated Backdrop:** Multi-color animated domain-warped simplex noise backdrop driven by artwork covers and audio waveforms.
+- **Rich Component Catalog:**
+  - **Buttons & Badges:** `Pill` (with `hold_to_confirm`), `IconButton` (with angle rotation), `PlayPauseButton` (morph animation and buffering spinner), `Chip` (all 5 styles + segmented positions), `CutoutBadge`, `Keycap`, `StatusBadge`, `Avatar`, `PlayingEqualizer`, and `SpinningDisc`.
+  - **Inputs & Controls:** `TextField` (single & multiline), `SearchInput` (top bar, inline, command modes), `Toggle`, `SwitchRow`, `Checkbox`, `SegmentedControl`, `Slider` (unipolar and bipolar with center detent), `VolumeSlider`, `Stepper`, `Select` dropdown, `ColorPicker`, and 10-band `EqualizerBands`.
+  - **Cards & Headers:** `ShelfCarousel` (smooth mouse & touch horizontal swipe with paged arrows), `MediaCard` (square, round, clickable `TextLink`s), `FeaturedCard`, `StripeTile`, `ProgressCard`, `HeroHeader`, `BannerHeader`, `Skeleton`, and `MorphLoader`.
+  - **Lists & Selection:** Virtualized 5,000+ item list rendering (`visible_rows`), diacritic-insensitive filtering (`inline_filter_box` matching accented text), `Shift`/`Ctrl` multi-selection (`ListSelection`), `FloatingActionBar`, and drag-and-drop reordering (`RowDrag` / `carry` / `grip`).
+  - **Overlays & Modals:** Responsive `<860px` `SplitModalSheet` with live speculative settings search, `CommandPalette` (`Ctrl+K`), `ConfirmDialog`, `ShortcutRecorderModal`, `MiniMarkdown`, right-click context menus (`right_click_menu`), and `Toast` with `Undo`.
+  - **Playback Bar:** Full-featured desktop transport bar supporting docked and floating pill modes, peeking spinning vinyl disc, A-B looping, seek lip scrubbing, and marquee scrolling titles.
+
+---
+
+## Built-in Presets
+
+`rusty-ui` includes 8 distinct built-in visual presets with zero hardcoded preset-ID branching:
+
+| Preset ID | Design Aesthetic & Layout Characteristics |
+|:---|:---|
+| `rusty-ui` | The flagship preset (derived from `ytm-rs`): Kawarp animated backdrop, glass sidebar, docked bottom player bar. |
+| `classic` | Sober dark desktop music client aesthetic with clean lines and subtle contrast. |
+| `fluent` | Windows 11 WinUI 3 inspired look: gentle rounded corners, subtle translucent surfaces, and clean borders. |
+| `liquid-glass` | High-frost floating pill player bar, intense frosted glass on navigation and popups, squircle surfaces. |
+| `vinyl-studio` | Warm retro studio ambiance, spinning vinyl disc peeking behind album artwork, tabular typography. |
+| `material-tonal` | Tonal chips, accent-tinted controls, responsive spring physics, and animated morphing loaders. |
+| `minimal-ink` | High-contrast monochrome ink style, solid neutral backgrounds, fine 1px separators, outline chips. |
+| `spotlight-stage` | Vibrant accent gradients, centered transport layout, and progress bar positioned above playback controls. |
+
+---
+
+## Cargo Dependency & Feature Matrix
+
+Add `rusty-ui` to your `Cargo.toml`:
+
+```toml
+[dependencies]
+rusty-ui = "0.1.0"
+```
+
+### Feature Flags
+
+| Feature | Description | Default |
+|:---|:---|:---:|
+| `desktop` | Enables full `eframe` desktop runner (`rusty_ui::desktop::run`), custom `Titlebar`, and input pacers. | **Yes** |
+| `glow` | Enables OpenGL Dual-Kawase frosted glass blur (`frost`) and GPU `Kawarp` shader. | **Yes** |
+| `art-palette` | Automatic vivid accent extraction and blurred 64x64 texture generation from images. | **Yes** |
+| `system-fonts` | Scans host system font directories with baseline-aligned CJK and variable font fallbacks. | **Yes** |
+| `os-backdrop` | Native OS window material blur (Mica/Acrylic on Windows, NSVisualEffectView on macOS). | **Yes** |
+| `wgpu` | Enables WebGPU / Vulkan / Metal backend for the `Kawarp` shader. | No |
+| `images` | Image decoding support via `egui_extras` and `image`. | Enabled by `desktop` |
+| `linux-portal` | Follows system dark/light color scheme changes via Freedesktop XDG Desktop Portal. | No |
+
+---
+
+## Quickstart Guide
+
+### 1. Standalone Desktop Application (`rusty_ui::desktop::run`)
+
+When using the `desktop` feature, `rusty-ui` provides an end-to-end runner managing window borders, frameless titlebars, and vsync pacing:
+
+```rust
+use egui::*;
+use rusty_ui::prelude::*;
+
+struct MyApp;
+
+impl DesktopApp for MyApp {
+    fn ui(&mut self, ui: &mut Ui, _titlebar: &mut Titlebar) {
+        ui.heading("Hello from Rusty UI!");
+        if Pill::new("Click Me").primary(true).show(ui).clicked() {
+            println!("Pill clicked!");
+        }
+    }
+}
+
+fn main() -> eframe::Result {
+    let config = DesktopConfig {
+        title: "My Desktop App".into(),
+        initial_preset: Some("rusty-ui".into()),
+        ..Default::default()
+    };
+
+    rusty_ui::desktop::run(config, |_cc| Box::new(MyApp))
+}
+```
+
+### 2. Pure `egui` Integration (`rusty_ui::install`)
+
+If you manage your own `egui` context, integrate `rusty-ui` directly using `rusty_ui::install(&ctx)` and `use rusty_ui::prelude::*;`:
+
+```rust
+use egui::Context;
+use rusty_ui::prelude::*;
+
+fn setup(ctx: &Context) {
+    // Installs bundled fonts, Lucide icons, and default theme state
+    rusty_ui::install(ctx);
+    ctx.set_preset("liquid-glass");
+    ctx.update_theme(|t| t.appearance = Appearance::Dark);
+}
+
+fn draw(ui: &mut egui::Ui, active: &mut bool) {
+    toggle(ui, active, "Active Setting");
+    chip(ui, "Filter Chip", true);
+}
+```
+
+---
+
+## Runnable Showcase & Example Binaries
+
+All examples support a headless 5-frame verification run by setting `RUSTY_UI_SMOKE=1` or passing `--smoke`:
+
+### 1. Interactive Component Studio (`examples/showcase.rs`)
+
+The full 6-page interactive catalog and live theme editor:
+
+```bash
+cargo run --example showcase
+```
+
+- **Global Inspector:** Switch between all 8 presets, load custom JSON themes, toggle System/Dark/Light appearance, pick colors or extract accents from procedural artwork, toggle frosted glass, adjust animation speed (`1.0..=4.0` or `Off`), and launch the `Ctrl+K` `CommandPalette`.
+- **Page 1: Overview & Themes:** `GalleryCard` grid of presets, live `KawarpBackground`, and WCAG contrast swatches.
+- **Page 2: Buttons & Badges:** `Pill`, `IconButton`, `HoldPill`, `PlayPauseButton`, `Chip`, `CutoutBadge`, `Keycap`, `Avatar`, `PlayingEqualizer`, and `SpinningDisc`.
+- **Page 3: Inputs & Audio Controls:** `TextField`, `SearchInput`, `Toggle`, `SwitchRow`, `Checkbox`, `Slider` (normal & bipolar), `VolumeSlider`, `Stepper`, `Select`, and 10-band `EqualizerBands`.
+- **Page 4: Cards, Carousels & Skeletons:** `ShelfCarousel`, `MediaCard`, `FeaturedCard`, `StripeTile`, `ProgressCard`, `HeroHeader`, `BannerHeader`, `Skeleton`, and `MorphLoader`.
+- **Page 5: Lists & Drag-and-Drop:** 5,000-row virtualized list (`visible_rows`) with diacritic-insensitive filter (`inline_filter_box`), multi-selection (`ListSelection`) + `FloatingActionBar`, and drag-reordering (`RowDrag`).
+- **Page 6: Overlays, Menus & Modals:** `menu_popup` / `right_click_menu`, `ConfirmDialog`, `SplitModalSheet` with live filter, `ShortcutRecorderModal`, `MiniMarkdown`, and `Toast` with `Undo`.
+
+### 2. Dedicated PlaybackBar Studio (`examples/player_bar.rs`)
+
+A focused studio for the audio playback bar over an audio-reactive `KawarpBackground` canvas:
+
+```bash
+cargo run --example player_bar
+```
+
+- 1-click preset switching: docked (`rusty-ui`), frosted floating pill (`liquid-glass`), spinning vinyl (`vinyl-studio`), top transport (`spotlight-stage`).
+- A-B loop timeline controls (right-click on progress track).
+- Long marquee title scrolling with edge fade.
+- Procedural cover artwork and real-time palette extraction.
+- Live event stream logging of `PlaybackBarOutput`.
+
+### 3. Generic Desktop App Template (`examples/desktop_shell.rs`)
+
+A clean, non-music reference template for general-purpose desktop productivity applications:
+
+```bash
+cargo run --example desktop_shell
+```
+
+- Design Studio / Workspace Collection Manager.
+- Drag-and-drop assets directly into sidebar folders (`RowDrag` + `DropTargetOver`).
+- Instant top-bar search suggestions and active project shelf carousels.
+- Notification toasts with interactive Undo.
+
+---
+
+## Architectural Layout
+
+```
+rusty-ui/
+├── src/
+│   ├── lib.rs              # Public prelude facade and crate root
+│   ├── desktop.rs          # eframe DesktopApp runner, Titlebar, FramePacer, resize insets
+│   ├── theme/              # Presets, WCAG contrast tokens, colors, animations, typography
+│   ├── effects/            # Dual-Kawase blur, Kawarp backdrop shaders, squircle meshes, shadows
+│   ├── components/         # Buttons, badges, cards, dialogs, inputs, lists, menus, navigation, player_bar, tooltips
+│   └── utils/              # SVG rasterization, Lucide icons, diacritic folding, BiDi layout, wheel physics
+└── examples/
+    ├── showcase.rs         # 6-page interactive component studio & theme editor
+    ├── player_bar.rs       # Dedicated PlaybackBar studio & audio visualizer
+    └── desktop_shell.rs    # Generic desktop application reference template
+```
+
+---
+
+## License & Legal Attributions
+
+`rusty-ui` is licensed under the **GNU General Public License v3.0 only** (`GPL-3.0-only`). See [LICENSE](LICENSE) for the complete license text.
+
+For full third-party attributions and license details, see [NOTICE.md](NOTICE.md):
+- **ytm-rs:** Upstream UI, shader, and theme engine source code (GPL-3.0-only).
+- **Kawarp Shaders:** Domain-warped backdrop algorithm (MIT License © 2026 Better Lyrics).
+- **Bundled Fonts:** Inter, DM Sans, Figtree, Google Sans Flex, Instrument Sans (SIL Open Font License 1.1).
+- **Icon Assets:** Lucide Icons (ISC and MIT Licenses).
