@@ -183,6 +183,20 @@ impl Titlebar {
         if self.custom { Self::EDGE } else { 0.0 }
     }
 
+    /// Configures an `egui::ViewportBuilder` with appropriate decoration and titlebar settings
+    /// based on this titlebar's active mode.
+    pub fn viewport_builder(&self, mut builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
+        if self.custom {
+            builder = builder.with_decorations(false);
+        } else if cfg!(target_os = "macos") {
+            builder = builder
+                .with_fullsize_content_view(true)
+                .with_titlebar_shown(false)
+                .with_title_shown(false);
+        }
+        builder
+    }
+
     fn notch_body(&self, ctx: &egui::Context, side: NotchSide) -> Option<Rect> {
         if !self.custom {
             return None;
@@ -481,6 +495,7 @@ struct DesktopAppRunner {
     frames_rendered: u32,
     smoke_limit: Option<u32>,
     backdrop: WindowBackdrop,
+    ctx: egui::Context,
 }
 
 impl eframe::App for DesktopAppRunner {
@@ -502,7 +517,10 @@ impl eframe::App for DesktopAppRunner {
 
         // Handle auto-scroll and smooth-wheel integration
         let mut raw = ctx.input(|i| i.raw.clone());
-        self.smooth_wheel.filter_raw_input(&mut raw);
+        let coasting = self.smooth_wheel.filter_raw_input(&mut raw);
+        if coasting {
+            ctx.request_repaint();
+        }
         self.autoscroll.filter(&mut raw.events, Some(ctx.input(|i| i.time)), 1.0 / 60.0);
         self.autoscroll.tell(&ctx);
 
@@ -522,9 +540,8 @@ impl eframe::App for DesktopAppRunner {
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.app.on_exit();
         if let Some(gl) = gl {
-            // Clean up global frosted glass resources
-            let ctx = egui::Context::default();
-            crate::effects::blur::destroy_glass(&ctx, gl);
+            // Clean up per-context frosted glass resources
+            crate::effects::blur::destroy_glass(&self.ctx, gl);
         }
     }
 
@@ -597,9 +614,7 @@ pub fn run_desktop(
         .with_min_inner_size(config.min_inner_size);
 
     let tb_helper = Titlebar::new(titlebar_mode);
-    if tb_helper.is_custom() {
-        viewport = viewport.with_decorations(false);
-    }
+    viewport = tb_helper.viewport_builder(viewport);
     if backdrop != WindowBackdrop::None {
         viewport = viewport.with_transparent(true);
     }
@@ -632,6 +647,7 @@ pub fn run_desktop(
             }
 
             let app = build(cc);
+            let ctx = cc.egui_ctx.clone();
             Ok(Box::new(DesktopAppRunner {
                 app,
                 titlebar: Titlebar::new(titlebar_mode),
@@ -641,6 +657,7 @@ pub fn run_desktop(
                 frames_rendered: 0,
                 smoke_limit,
                 backdrop,
+                ctx,
             }))
         }),
     )
@@ -658,9 +675,17 @@ mod tests {
         assert!(tb_custom.is_custom());
         assert_eq!(tb_custom.edge_inset(), Titlebar::EDGE);
 
+        let vb = tb_custom.viewport_builder(egui::ViewportBuilder::default());
+        assert_eq!(vb.decorations, Some(false));
+
         let tb_native = Titlebar::new(TitlebarMode::Native);
         assert!(!tb_native.is_custom());
         assert_eq!(tb_native.edge_inset(), 0.0);
+
+        let vb_nat = tb_native.viewport_builder(egui::ViewportBuilder::default());
+        if !cfg!(target_os = "macos") {
+            assert_ne!(vb_nat.decorations, Some(false));
+        }
     }
 
     struct TestApp {
