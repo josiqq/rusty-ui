@@ -8,8 +8,23 @@ pub mod buttons;
 pub mod cards;
 pub mod dialogs;
 pub mod inputs;
+pub mod lists;
 pub mod menus;
+pub mod navigation;
 pub mod tooltips;
+
+pub use lists::{
+    DropTargetOver, DroppedRow, ListSelection, MediaRow, MediaRowLeading, MediaRowProps,
+    MediaRowResponse, RatingState, RowDrag, RowsGeometry, carry, drop_target, feedback,
+    grip, is_finger, media_row, note_pointer, receive, scroll_targets, selection_run,
+    target, visible_rows, visible_rows_gap,
+};
+pub use navigation::{
+    CollapsibleSidebar, NavEntry, SearchSuggestion, SearchSuggestionsPopup, ShelfCarousel,
+    ShelfCarouselResponse, SidebarResponse, SidebarState, SplitModalSheet, TopBar,
+    TopBarResponse, fitted_sidebar_w, h_scroll, settle_room, shelf_arrows, shelf_header,
+    shelf_page_starts, shelf_page_target,
+};
 
 pub use dialogs::{
     BatchAction, CommandPalette, ConfirmDialog, FloatingActionBar, FloatingBarOutput,
@@ -63,6 +78,14 @@ mod tests {
     use egui::{Color32, Event, FontId, PointerButton, Pos2, RawInput, pos2};
 
     use super::*;
+
+    #[test]
+    fn shelf_carousel_pages_align_and_touch_vertical_swipe_scrolls_page_not_shelf() {
+        assert_eq!(navigation::shelf_page_starts(14, 5), vec![0, 5, 9]);
+        assert_eq!(navigation::shelf_page_starts(4, 3), vec![0, 1]);
+        assert_eq!(navigation::fitted_sidebar_w(Some(290.0), 236.0, 250.0), 250.0);
+        assert_eq!(lists::selection_run(Some(&[4, 1, 3, 0]), 1, 0), vec![1, 3, 0]);
+    }
 
     #[test]
     fn pill_and_chip_and_linked_text_respond_in_headless_ui() {

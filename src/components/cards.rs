@@ -23,7 +23,7 @@ use crate::utils::text::{bidi, fold_diacritics, galley_based, galley_tipped, gal
 // ------------------------------------------------------------------ CardImage & paint_cover_image
 
 /// Source for cover artwork on cards and headers.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub enum CardImage<'a> {
     /// Standard egui image source (URI, bytes, etc.).
     Source(egui::ImageSource<'a>),
