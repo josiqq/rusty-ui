@@ -251,8 +251,11 @@ impl<'a, Id: Clone + PartialEq> CollapsibleSidebar<'a, Id> {
         let mut clicked_id = None;
         let mut toggled = false;
 
-        // Container panel
-        let sidebar_rect = Rect::from_min_size(ui.cursor().min, vec2(current_w, ui.available_height()));
+        // Container panel: allocate exact space on parent ui so cursor advances in layouts
+        let (sidebar_rect, _) = ui.allocate_exact_size(
+            vec2(current_w, ui.available_height().max(0.0)),
+            Sense::hover(),
+        );
         let mut sidebar_ui = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(sidebar_rect)
@@ -394,7 +397,7 @@ impl<'a, Id: Clone + PartialEq> CollapsibleSidebar<'a, Id> {
                 pos2(sidebar_rect.right() + 2.0, sidebar_rect.bottom()),
             );
             let resp = ui
-                .allocate_rect(handle_rect, Sense::click_and_drag())
+                .interact(handle_rect, anim_id.with("sidebar-resize"), Sense::click_and_drag())
                 .on_hover_cursor(CursorIcon::ResizeHorizontal);
             let resp = named(resp, "Resize Sidebar");
 
@@ -641,15 +644,17 @@ impl<'a> TopBar<'a> {
             // Suggestions Dropdown Popup
             let search_rect = s_resp.rect;
             if self.show_suggestions && !self.suggestions.is_empty() {
+                eprintln!("BEFORE AREA: show_suggestions={}", self.show_suggestions);
                 let popup_rect = Rect::from_min_size(
                     search_rect.left_bottom() + vec2(0.0, 4.0),
                     vec2(search_rect.width(), (self.suggestions.len() as f32 * 36.0 + 8.0).min(320.0)),
                 );
 
-                let layer_id = LayerId::new(Order::Foreground, Id::unique("search-suggestions"));
+                let popup_id = ui.make_persistent_id(IdSalt::new("topbar-search-suggestions"));
+                let layer_id = LayerId::new(Order::Foreground, popup_id);
                 ui.ctx().layer_painter(layer_id);
 
-                egui::Area::new(Id::unique("search-suggestions"))
+                egui::Area::new(popup_id)
                     .order(Order::Foreground)
                     .fixed_pos(popup_rect.min)
                     .constrain(false)
@@ -681,8 +686,31 @@ impl<'a> TopBar<'a> {
                                 ui.set_width(search_rect.width() - 8.0);
                                 for (idx, sug) in self.suggestions.iter().enumerate() {
                                     let row_rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 32.0));
-                                    let r = ui.allocate_rect(row_rect, Sense::click());
-                                    let rh = anim_bool(ui.ctx(), r.id.with("sh"), r.hovered(), 0.12);
+                                    let row_id = ui.scope_id().with(("sug-row", idx));
+                                    ui.allocate_rect(row_rect, Sense::hover());
+
+                                    // Interacting row first, so that the remove button on top wins the hit-test tie
+                                    let r = ui.interact(row_rect, row_id, Sense::click());
+
+                                    let mut rem_clicked = false;
+                                    let mut clicked_on_rem = false;
+                                    if sug.removable {
+                                        let remove_pos = pos2(row_rect.right() - 14.0, row_rect.center().y);
+                                        let rem_rect = Rect::from_center_size(remove_pos, Vec2::splat(20.0));
+                                        ui.ctx().data_mut(|d| d.insert_temp(Id::unique("test-suggestion-rem-rect-val"), rem_rect));
+                                        let rem_resp = ui.interact(rem_rect, row_id.with("rem"), Sense::click());
+                                        let rem_h = anim_bool(ui.ctx(), rem_resp.id, rem_resp.hovered(), 0.1);
+                                        icon_at(ui, remove_pos, icon::X, 14.0, lerp_color(ui.tokens().text_faint, ui.tokens().text, rem_h));
+                                        if rem_resp.clicked() {
+                                            resp.suggestion_removed = Some(idx);
+                                            rem_clicked = true;
+                                        }
+                                        clicked_on_rem = rem_resp.hovered() || ui.input(|i| {
+                                            i.pointer.latest_pos().is_some_and(|p| rem_rect.contains(p))
+                                        });
+                                    }
+
+                                    let rh = anim_bool(ui.ctx(), r.id.with("sh"), r.hovered() && !clicked_on_rem, 0.12);
                                     if rh > 0.0 {
                                         ui.painter().rect_filled(row_rect, 6.0, ui.tokens().glass(0.08 * rh));
                                     }
@@ -691,18 +719,7 @@ impl<'a> TopBar<'a> {
                                     let g = galley(ui, sug.text, regular(13.5), ui.tokens().text, row_rect.width() - 60.0);
                                     ui.painter().galley(pos2(row_rect.left() + 32.0, row_rect.center().y - g.size().y / 2.0), g, ui.tokens().text);
 
-                                    if sug.removable {
-                                        let remove_pos = pos2(row_rect.right() - 14.0, row_rect.center().y);
-                                        let rem_rect = Rect::from_center_size(remove_pos, Vec2::splat(20.0));
-                                        let rem_resp = ui.interact(rem_rect, r.id.with("rem"), Sense::click());
-                                        let rem_h = anim_bool(ui.ctx(), rem_resp.id, rem_resp.hovered(), 0.1);
-                                        icon_at(ui, remove_pos, icon::X, 14.0, lerp_color(ui.tokens().text_faint, ui.tokens().text, rem_h));
-                                        if rem_resp.clicked() {
-                                            resp.suggestion_removed = Some(idx);
-                                        }
-                                    }
-
-                                    if r.clicked() {
+                                    if !rem_clicked && !clicked_on_rem && r.clicked() {
                                         resp.suggestion_clicked = Some(idx);
                                     }
                                 }
@@ -1694,5 +1711,126 @@ mod tests {
         p.more = true;
         p.idle(1);
         assert_eq!(p.arrows, (true, true), "at the end, with more to come");
+    }
+
+    #[test]
+    fn collapsible_sidebar_advances_parent_cursor_in_horizontal_layout() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut state = SidebarState::new(false);
+            let entries = [NavEntry::new(0, icon::HOUSE, "Home")];
+            let start_x = ui.cursor().left();
+            ui.horizontal(|ui| {
+                let res = CollapsibleSidebar::new(&mut state, &entries).show(ui);
+                let sibling_x = ui.cursor().left();
+                assert!(
+                    sibling_x >= start_x + res.width,
+                    "Sibling cursor ({sibling_x}) should advance past sidebar width ({}) from {start_x}",
+                    res.width
+                );
+            });
+        })
+        .textures_delta
+        .clear();
+    }
+
+    #[test]
+    fn top_bar_suggestion_remove_button_does_not_fire_suggestion_clicked() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+
+        let mut search = "query".to_string();
+        let suggestions = [SearchSuggestion::new("Old Search").removable(true)];
+
+        let raw1 = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+
+        // Frame 1: find remove button position and sizing pass
+        ctx.run_ui(raw1.clone(), |ui| {
+            let resp = TopBar::new(&mut search)
+                .search_centered(false)
+                .suggestions(&suggestions)
+                .show_suggestions(true)
+                .show(ui);
+            assert_eq!(resp.suggestion_removed, None);
+            assert_eq!(resp.suggestion_clicked, None);
+        })
+        .textures_delta
+        .clear();
+
+        // Frame 2: settle area interactability after sizing pass
+        ctx.run_ui(raw1, |ui| {
+            let resp = TopBar::new(&mut search)
+                .search_centered(false)
+                .suggestions(&suggestions)
+                .show_suggestions(true)
+                .show(ui);
+            assert_eq!(resp.suggestion_removed, None);
+            assert_eq!(resp.suggestion_clicked, None);
+        })
+        .textures_delta
+        .clear();
+
+        let rem_rect = ctx
+            .data(|d| d.get_temp::<Rect>(Id::unique("test-suggestion-rem-rect-val")))
+            .unwrap();
+        let target_click = rem_rect.center();
+
+        // Frame 3: Press pointer on remove button
+        let press_raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            events: vec![
+                egui::Event::PointerMoved(target_click),
+                egui::Event::PointerButton {
+                    pos: target_click,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        };
+        ctx.run_ui(press_raw, |ui| {
+            let _ = TopBar::new(&mut search)
+                .search_centered(false)
+                .suggestions(&suggestions)
+                .show_suggestions(true)
+                .show(ui);
+        })
+        .textures_delta
+        .clear();
+
+        // Frame 4: Release pointer on remove button to complete click
+        let release_raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            events: vec![
+                egui::Event::PointerButton {
+                    pos: target_click,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        };
+
+        ctx.run_ui(release_raw, |ui| {
+            let resp = TopBar::new(&mut search)
+                .search_centered(false)
+                .suggestions(&suggestions)
+                .show_suggestions(true)
+                .show(ui);
+            assert_eq!(resp.suggestion_removed, Some(0), "Suggestion removal should trigger");
+            assert_eq!(
+                resp.suggestion_clicked, None,
+                "Suggestion row click should NOT fire when remove button is clicked"
+            );
+        })
+        .textures_delta
+        .clear();
     }
 }

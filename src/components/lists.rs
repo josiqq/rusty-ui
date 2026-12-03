@@ -412,6 +412,42 @@ fn media_row_internal(ui: &mut Ui, props: &MediaRowProps<'_>) -> (MediaRowRespon
         right_x -= 28.0;
     }
 
+    // Secondary columns layout when row has room (e.g. rect.width() >= 520.0)
+    let mut column_clicked = None;
+    if rect.width() >= 520.0 && !props.secondary_columns.is_empty() {
+        let num_cols = props.secondary_columns.len() as f32;
+        let col_w = ((right_x - cursor_x) * 0.35 / num_cols).clamp(60.0, 200.0);
+        let cols_total_w = col_w * num_cols;
+        let cols_x = right_x - cols_total_w;
+        for (c_idx, col_text) in props.secondary_columns.iter().enumerate() {
+            let col_rect = Rect::from_min_size(
+                pos2(cols_x + c_idx as f32 * col_w, rect.top() + 4.0),
+                vec2(col_w - 8.0, rect.height() - 8.0),
+            );
+            if c_idx == 0 {
+                ui.ctx().data_mut(|d| d.insert_temp(Id::unique("test-media-row-col0-rect"), col_rect));
+            }
+            let col_resp = ui
+                .interact(col_rect, resp.id.with(("col", c_idx)), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            let col_h = anim_bool(ui.ctx(), col_resp.id.with("h"), col_resp.hovered(), 0.12);
+            let fg = lerp_color(ui.tokens().text_dim, ui.tokens().text, col_h);
+            let cg = galley(ui, col_text, regular(13.0), fg, col_rect.width());
+            if is_elided(&cg, col_text) {
+                tip_if_elided(ui, col_rect, &cg, col_text);
+            }
+            ui.painter().galley(
+                pos2(col_rect.left(), cy - cg.size().y / 2.0),
+                cg,
+                fg,
+            );
+            if col_resp.clicked() {
+                column_clicked = Some(c_idx);
+            }
+        }
+        right_x = cols_x - 12.0;
+    }
+
     // Title & Subtitle in middle space
     let title_font = if props.current { semibold(14.0) } else { regular(14.0) };
     let title_color = if props.current { accent } else { ui.tokens().text };
@@ -461,7 +497,11 @@ fn media_row_internal(ui: &mut Ui, props: &MediaRowProps<'_>) -> (MediaRowRespon
         ui.painter().galley(pos2(cursor_x, cy + 3.0), sub_g, ui.tokens().text_dim);
     }
 
-    let clicked = resp.clicked() && link_clicked.is_none() && rating_toggled.is_none() && !remove_clicked;
+    let clicked = resp.clicked()
+        && link_clicked.is_none()
+        && rating_toggled.is_none()
+        && !remove_clicked
+        && column_clicked.is_none();
     let double_clicked = resp.double_clicked();
 
     (
@@ -471,7 +511,7 @@ fn media_row_internal(ui: &mut Ui, props: &MediaRowProps<'_>) -> (MediaRowRespon
             double_clicked,
             rating_toggled,
             link_clicked,
-            column_clicked: None,
+            column_clicked,
             remove_clicked,
         },
         resp,
@@ -1034,6 +1074,68 @@ mod tests {
             // Math insertion gap computation with virtualized first offset
             let gap = geom.gap_at(50.0 + 48.0 * 3.2, 48.0);
             assert_eq!(gap, 13);
+        })
+        .textures_delta
+        .clear();
+    }
+
+    #[test]
+    fn media_row_secondary_columns_render_and_click() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+
+        let raw1 = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+
+        // Frame 1: render at 800px width (wide enough for secondary columns)
+        ctx.run_ui(raw1, |ui| {
+            ui.set_width(800.0);
+            let res = MediaRow::new("Song Title")
+                .secondary(&["My Album"])
+                .show(ui);
+            assert!(!res.clicked);
+            assert_eq!(res.column_clicked, None);
+        })
+        .textures_delta
+        .clear();
+
+        // Frame 2: click on the secondary column position
+        let col_rect = ctx
+            .data(|d| d.get_temp::<Rect>(Id::unique("test-media-row-col0-rect")))
+            .unwrap();
+        let click_pos = col_rect.center();
+        let raw2 = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            events: vec![
+                egui::Event::PointerMoved(click_pos),
+                egui::Event::PointerButton {
+                    pos: click_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: click_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        };
+
+        ctx.run_ui(raw2, |ui| {
+            ui.set_width(800.0);
+            let res = MediaRow::new("Song Title")
+                .secondary(&["My Album"])
+                .show(ui);
+            assert_eq!(res.column_clicked, Some(0), "Secondary column 0 should be clicked");
+            assert!(
+                !res.clicked,
+                "Primary row click should NOT fire when secondary column is clicked"
+            );
         })
         .textures_delta
         .clear();
