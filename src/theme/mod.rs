@@ -137,14 +137,10 @@ impl ThemeState {
     }
 
     fn resolve(&mut self, ctx: &egui::Context, before: Option<&ThemeState>) {
-        self.light = match self.appearance {
-            Appearance::Light => true,
-            Appearance::Dark => false,
-            Appearance::System => self
-                .file_theme
-                .and_then(|ft| ft.light())
-                .unwrap_or_else(|| self.appearance.is_light(ctx)),
-        };
+        self.light = self
+            .file_theme
+            .and_then(|ft| ft.light())
+            .unwrap_or_else(|| self.appearance.is_light(ctx));
         self.anim_speed = animations::sanitize_anim_speed(self.anim_speed);
 
         if let Some(prev) = before {
@@ -352,6 +348,10 @@ fn overrides_id() -> Id {
     Id::unique("rusty_ui_theme_overrides")
 }
 
+fn applied_glass_id() -> Id {
+    Id::unique("rusty_ui_theme_applied_glass")
+}
+
 /// Internal hook wired to `crate::effects::blur::glass_ready(ctx)` in Task 3.
 #[inline]
 pub(crate) fn glass_ready(_ctx: &egui::Context, _state: &ThemeState) -> bool {
@@ -388,13 +388,10 @@ fn read_state_and_overrides(ctx: &egui::Context) -> (Arc<ThemeState>, Vec<ThemeO
 
 fn resolve_theme(ctx: &egui::Context) -> Theme {
     let (state, overrides) = read_state_and_overrides(ctx);
-    let mut light = match state.appearance {
-        Appearance::System => state
-            .file_theme
-            .and_then(|ft| ft.light())
-            .unwrap_or_else(|| state.appearance.is_light(ctx)),
-        _ => state.light,
-    };
+    let mut light = state
+        .file_theme
+        .and_then(|ft| ft.light())
+        .unwrap_or_else(|| state.appearance.is_light(ctx));
     let mut accent = state.accent;
     for ov in &overrides {
         if let Some(l) = ov.light {
@@ -414,9 +411,9 @@ fn resolve_theme(ctx: &egui::Context) -> Theme {
     );
     Theme {
         preset: state.preset.clone(),
+        accent: tokens.accent,
         tokens,
         light,
-        accent,
         anim_speed: state.anim_speed,
         glass_enabled: state.glass_enabled,
         glass_ready: ready,
@@ -521,6 +518,7 @@ fn apply_state_to_context(ctx: &egui::Context, state: &ThemeState) {
     );
 
     let ready = state.glass_enabled && glass_ready(ctx, state);
+    ctx.data_mut(|d| d.insert_temp(applied_glass_id(), ready));
     let tokens = Tokens::resolve(
         &state.preset,
         state.light,
@@ -584,8 +582,56 @@ fn apply_state_to_context(ctx: &egui::Context, state: &ThemeState) {
     });
 }
 
+#[derive(Default)]
+struct ThemeSyncPlugin {
+    last_font_epoch: u32,
+}
+
+impl egui::plugin::Plugin for ThemeSyncPlugin {
+    fn debug_name(&self) -> &'static str {
+        "rusty-ui-theme-sync"
+    }
+
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let (maybe_state, prev_glass) = ctx.data(|d| {
+            (
+                d.get_temp::<Arc<ThemeState>>(state_id()),
+                d.get_temp::<bool>(applied_glass_id()),
+            )
+        });
+        let Some(state) = maybe_state else {
+            return;
+        };
+
+        let mut probe = (*state).clone();
+        probe.resolve(&ctx, Some(&state));
+
+        let ready = probe.glass_enabled && glass_ready(&ctx, &probe);
+        let font_epoch = typography::font_scan_epoch();
+
+        let state_changed = probe.light != state.light || probe.accent != state.accent;
+        let glass_changed = prev_glass != Some(ready);
+        let fonts_ready = font_epoch != self.last_font_epoch;
+        self.last_font_epoch = font_epoch;
+
+        if state_changed || glass_changed || fonts_ready {
+            if fonts_ready {
+                typography::clear_installed_fonts_cache(&ctx);
+            }
+            let arc = Arc::new(probe);
+            ctx.data_mut(|d| d.insert_temp(state_id(), arc.clone()));
+            apply_state_to_context(&ctx, &arc);
+            ui.style_mut().visuals = ctx.global_style().visuals.clone();
+        }
+    }
+}
+
 /// Initializes bundled fonts, default [`ThemeState`], spacing, scroll physics, and visuals on `ctx`.
 pub fn install(ctx: &egui::Context) {
+    ctx.add_plugin(ThemeSyncPlugin {
+        last_font_epoch: typography::font_scan_epoch(),
+    });
     let existing = ctx.data(|d| d.get_temp::<Arc<ThemeState>>(state_id()));
     let state = match existing {
         Some(s) => {
@@ -650,6 +696,9 @@ impl ThemeContextExt for egui::Context {
     }
 
     fn update_theme(&self, f: impl FnOnce(&mut ThemeState)) {
+        self.add_plugin(ThemeSyncPlugin {
+            last_font_epoch: typography::font_scan_epoch(),
+        });
         let before = read_state_and_overrides(self).0;
         let mut next = (*before).clone();
         f(&mut next);
@@ -997,6 +1046,7 @@ mod tests {
 
         let custom_pink = Color32::from_rgb(255, 64, 160);
         let outer_accent = ctx_a.tokens().accent;
+        let base_dark_accent = ctx_a.theme_state().accent;
 
         ctx_a
             .run_ui(egui::RawInput::default(), |ui| {
@@ -1007,6 +1057,7 @@ mod tests {
                 let inner_light = ui.with_dark_mode(|ui| {
                     assert!(!ui.tokens().light);
                     assert!(ui.visuals().dark_mode);
+                    assert_eq!(ui.tokens().accent, base_dark_accent);
 
                     ui.with_accent(custom_pink, |ui| {
                         assert!(!ui.tokens().light, "nested accent scope keeps dark override");
@@ -1015,8 +1066,8 @@ mod tests {
 
                     assert_eq!(
                         ui.tokens().accent,
-                        outer_accent,
-                        "outer accent restored after with_accent"
+                        base_dark_accent,
+                        "dark scope accent restored after nested with_accent"
                     );
                     ui.tokens().light
                 });
@@ -1024,6 +1075,11 @@ mod tests {
                 assert!(
                     ui.tokens().light,
                     "outer light mode must be restored after with_dark_mode"
+                );
+                assert_eq!(
+                    ui.tokens().accent,
+                    outer_accent,
+                    "outer light-deepened accent restored after with_dark_mode"
                 );
                 assert!(!ui.visuals().dark_mode, "egui visuals must be restored");
             })
@@ -1051,9 +1107,49 @@ mod tests {
             .collect();
         let ft = colors::FileTheme::from_bytes(&utf16).filled();
         assert_eq!(ft.light(), Some(true));
+
+        let utf8_bom = b"\xef\xbb\xbfaccent = #ffff99\nbackground = #fafafa\n";
+        assert_eq!(colors::FileTheme::from_bytes(utf8_bom).filled(), ft);
+
         let pale_accent = ft.accent.unwrap();
         let readable = colors::deepen(pale_accent, ft.background.unwrap(), 3.0);
         assert!(colors::contrast_ratio(readable, ft.background.unwrap()) >= 3.0);
+
+        // Spec §6.2: FileTheme background mode takes precedence over Appearance::Dark,
+        // and Tokens::resolve enforces >= 3.0:1 WCAG accent contrast on light surfaces
+        // while keeping raw un-deepened accent for dark scopes.
+        let ctx_ft = egui::Context::default();
+        install(&ctx_ft);
+        ctx_ft.update_theme(|t| {
+            t.appearance = Appearance::Dark;
+            t.file_theme = Some(ft);
+            t.accent_source = AccentSource::File;
+        });
+        assert!(
+            ctx_ft.tokens().light,
+            "FileTheme light background must override Appearance::Dark"
+        );
+        assert_eq!(ctx_ft.theme_state().accent, pale_accent);
+        assert!(
+            colors::contrast_ratio(ctx_ft.tokens().accent, ctx_ft.tokens().bg) >= 3.0,
+            "Tokens::accent on light background must meet >= 3.0:1 WCAG contrast"
+        );
+        ctx_ft
+            .run_ui(egui::RawInput::default(), |ui| {
+                assert!(ui.tokens().light);
+                assert!(colors::contrast_ratio(ui.tokens().accent, ui.tokens().bg) >= 3.0);
+                ui.with_dark_mode(|ui| {
+                    assert!(!ui.tokens().light);
+                    assert_eq!(
+                        ui.tokens().accent,
+                        pale_accent,
+                        "with_dark_mode must restore un-deepened accent"
+                    );
+                });
+                assert!(colors::contrast_ratio(ui.tokens().accent, ui.tokens().bg) >= 3.0);
+            })
+            .textures_delta
+            .clear();
 
         // Review Focus #5: unfrosted glass clamps translucent menu, dialog, and toast alpha >= 0.85
         let min_a = (0.85 * 255.0_f32).ceil() as u8;
@@ -1067,6 +1163,53 @@ mod tests {
         assert!(tok.menu_fill.a() >= min_a);
         assert!(tok.dialog_fill.a() >= min_a);
         assert!(tok.toast_fill.a() >= min_a);
+    }
+
+    #[test]
+    fn system_appearance_syncs_visuals_and_theme_state_across_raw_input_changes() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        assert_eq!(ctx.theme_state().appearance, Appearance::System);
+
+        ctx.run_ui(
+            egui::RawInput {
+                system_theme: Some(egui::Theme::Light),
+                ..Default::default()
+            },
+            |ui| {
+                assert!(ui.tokens().light);
+                assert!(
+                    !ui.visuals().dark_mode,
+                    "root ui visuals must switch to light when RawInput::system_theme is Light"
+                );
+                assert_eq!(ui.visuals().override_text_color, Some(colors::TEXT_LIGHT));
+                assert!(ui.ctx().theme_state().light);
+            },
+        )
+        .textures_delta
+        .clear();
+        assert!(ctx.theme_state().light);
+        assert!(!ctx.global_style().visuals.dark_mode);
+
+        ctx.run_ui(
+            egui::RawInput {
+                system_theme: Some(egui::Theme::Dark),
+                ..Default::default()
+            },
+            |ui| {
+                assert!(!ui.tokens().light);
+                assert!(
+                    ui.visuals().dark_mode,
+                    "root ui visuals must switch back to dark when OS switches to Dark"
+                );
+                assert_eq!(ui.visuals().override_text_color, Some(colors::TEXT));
+                assert!(!ui.ctx().theme_state().light);
+            },
+        )
+        .textures_delta
+        .clear();
+        assert!(!ctx.theme_state().light);
+        assert!(ctx.global_style().visuals.dark_mode);
     }
 
     #[test]

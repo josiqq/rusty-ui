@@ -213,6 +213,10 @@ fn installed_fonts_id() -> Id {
     Id::unique("rusty_ui_installed_fonts")
 }
 
+pub(crate) fn clear_installed_fonts_cache(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<InstalledFontsKey>(installed_fonts_id()));
+}
+
 /// Installs bundled fonts (and optional system fallbacks) onto `ctx`.
 ///
 /// `ui_font` names the active preset's interface font (`"inter"`, `"dm sans"`, etc.), while
@@ -443,12 +447,14 @@ mod sys {
     struct ScanState {
         started: bool,
         ready: bool,
+        epoch: u32,
     }
 
     static INSTALLED_FONTS: OnceLock<Vec<SysFamily>> = OnceLock::new();
     static SCAN_STATE: Mutex<ScanState> = Mutex::new(ScanState {
         started: false,
         ready: false,
+        epoch: 0,
     });
 
     /// Starts scanning installed OS fonts on a background thread and requests a repaint when finished.
@@ -463,6 +469,10 @@ mod sys {
         let was_ready = state.ready;
         state.ready = false;
         was_ready
+    }
+
+    pub(crate) fn font_scan_epoch() -> u32 {
+        SCAN_STATE.lock().unwrap_or_else(|e| e.into_inner()).epoch
     }
 
     /// Returns installed OS text font families sorted by name (excluding bundled families), or `None`
@@ -487,6 +497,7 @@ mod sys {
                     let _ = INSTALLED_FONTS.set(scan_fonts());
                     if let Ok(mut state) = SCAN_STATE.lock() {
                         state.ready = true;
+                        state.epoch = state.epoch.wrapping_add(1);
                     }
                     done();
                 });
@@ -918,9 +929,19 @@ mod sys {
 pub use sys::{SysFamily, fonts_became_ready, installed_fonts, warm_fonts};
 
 #[cfg(feature = "system-fonts")]
-use sys::{em_metrics, resolve_custom_choices, system_fallbacks};
+use sys::{em_metrics, font_scan_epoch as sys_font_scan_epoch, resolve_custom_choices, system_fallbacks};
+
+#[cfg(feature = "system-fonts")]
+pub(crate) fn font_scan_epoch() -> u32 {
+    sys_font_scan_epoch()
+}
 
 // ------------------------------------------------------------------ system-fonts disabled
+
+#[cfg(not(feature = "system-fonts"))]
+pub(crate) fn font_scan_epoch() -> u32 {
+    0
+}
 
 #[cfg(not(feature = "system-fonts"))]
 fn resolve_custom_choices(

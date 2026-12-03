@@ -451,6 +451,12 @@ impl Tokens {
             None => menu_fill_solid,
         };
 
+        let accent = if light {
+            deepen(accent, bg, 3.0)
+        } else {
+            accent
+        };
+
         Self {
             light,
             glass_scale,
@@ -676,5 +682,15 @@ mod tests {
         assert_eq!(with_alpha(c, f32::NAN).a(), 0);
         assert_eq!(shade(f32::NAN).a(), 0);
         assert_eq!(lerp_color(c, Color32::WHITE, f32::NAN), c);
+    }
+
+    #[test]
+    fn tokens_resolve_deepens_pale_accent_in_light_mode_only() {
+        let preset = presets::get_builtin(presets::DEFAULT_ID);
+        let pale = Color32::from_rgb(0xff, 0xff, 0x99);
+        let light_tok = Tokens::resolve(&preset, true, pale, None, false);
+        assert!(contrast_ratio(light_tok.accent, light_tok.bg) >= 3.0);
+        let dark_tok = Tokens::resolve(&preset, false, pale, None, false);
+        assert_eq!(dark_tok.accent, pale);
     }
 }
