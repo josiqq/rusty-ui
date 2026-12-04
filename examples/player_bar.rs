@@ -11,6 +11,9 @@
 //! - Multiple tracks with procedural cover generation and accent extraction
 //! - Live PlaybackBarOutput event stream logging
 
+mod common;
+
+use common::{ShellRects, caption};
 use egui::*;
 use rusty_ui::prelude::*;
 use rusty_ui::theme::typography;
@@ -154,7 +157,7 @@ impl PlayerBarDemoApp {
 }
 
 impl DesktopApp for PlayerBarDemoApp {
-    fn ui(&mut self, ui: &mut Ui, _titlebar: &mut Titlebar) {
+    fn ui(&mut self, ui: &mut Ui, titlebar: &mut Titlebar) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
         let dt = ctx.input(|i| i.stable_dt);
@@ -172,9 +175,8 @@ impl DesktopApp for PlayerBarDemoApp {
             ctx.request_repaint();
         }
 
-        // Fullscreen Audio-Reactive Kawarp Background Canvas
-        let full_rect = ui.max_rect();
-        // Simulate audio beat wave: frequency pulse every ~0.5s
+        // Fullscreen audio-reactive Kawarp backdrop (simulated beat every ~0.5s)
+        let full = ui.max_rect();
         let beat_pulse = ((now * 4.0).sin().abs() * 0.35 + 0.65) as f32;
         let kawarp_params = KawarpParams {
             time: (now * 0.8) as f32,
@@ -184,131 +186,139 @@ impl DesktopApp for PlayerBarDemoApp {
             scale: 1.1,
             ..Default::default()
         };
-        self.kawarp_bg.paint(ui.painter(), full_rect, kawarp_params);
+        self.kawarp_bg.paint(ui.painter(), full, kawarp_params);
+        ui.painter().rect_filled(full, 0.0, ui.tokens().panel(0.25));
 
-        // Top Control Panel: Preset Switcher & Audio Controls
-        ui.vertical(|ui| {
-            Frame::new()
-                .fill(ui.tokens().dialog_fill)
-                .stroke(Stroke::new(1.0, ui.tokens().glass_panel(0.2)))
-                .corner_radius(CornerRadius::same(10))
-                .inner_margin(egui::Margin::symmetric(16, 12))
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Preset Switcher:").font(typography::bold(14.0)));
+        let shell = ShellRects::new(&ctx, titlebar, full, 84.0);
 
-                        let presets = [
-                            ("rusty-ui", "Docked (rusty-ui)"),
-                            ("liquid-glass", "Frosted Pill (liquid-glass)"),
-                            ("vinyl-studio", "Spinning Vinyl (vinyl-studio)"),
-                            ("spotlight-stage", "Top Transport (spotlight-stage)"),
-                        ];
-                        for (id, label) in presets {
-                            let is_curr = ctx.preset().id == id;
-                            if Pill::new(label).primary(is_curr).show(ui).clicked() {
-                                ctx.set_preset(id);
-                                self.log(format!("Applied preset '{id}'"));
-                            }
-                        }
-
-                        ui.separator();
-
-                        // Playing & Buffering simulation toggles
-                        if Pill::new(if self.playback_state.playing { "Pause" } else { "Play" })
-                            .primary(self.playback_state.playing)
-                            .show(ui)
-                            .clicked()
-                        {
-                            self.playback_state.playing = !self.playback_state.playing;
-                            self.log(format!("Playback toggled: playing={}", self.playback_state.playing));
-                        }
-
-                        rusty_ui::components::inputs::checkbox(ui, &mut self.playback_state.buffering, "Buffering");
-                        ui.checkbox(&mut self.long_title_mode, "Long Marquee Title");
-
-                        ui.separator();
-
-                        // Track Switcher
-                        ui.label(RichText::new("Track:").font(typography::semibold(13.0)));
-                        for (i, t) in DEMO_TRACKS.iter().enumerate() {
-                            let is_curr = self.track_idx == i;
-                            let btn_label = format!("T{}", i + 1);
-                            let p_resp = Pill::new(&btn_label).primary(is_curr).show(ui); if p_resp.response.on_hover_text(t.title).clicked() {
-                                self.apply_track(&ctx, i);
-                            }
-                        }
-                    });
-
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("A-B Loop hint: Right-click on the timeline to set point A / point B. Resize window to observe responsive collapsing.").font(typography::regular(12.0)).color(ui.tokens().text_dim));
-                });
+        // Header: title on the left, kept clear of the window buttons
+        ui.scope_builder(UiBuilder::new().max_rect(shell.top.shrink2(vec2(8.0, 0.0))).layout(Layout::left_to_right(Align::Center)), |ui| {
+            ui.label(RichText::new("PlaybackBar Studio").font(typography::bold(18.0)).color(ui.tokens().text));
+            ui.add_space(10.0);
+            ui.label(RichText::new("Audio-reactive backdrop · presets · A-B looping").font(typography::regular(12.5)).color(ui.tokens().text_dim));
         });
 
-        // Middle Canvas Area: Simulated Waveform & Live Event Stream
-        let middle_h = (ui.available_height() - 88.0).max(120.0);
-        ui.allocate_ui(vec2(ui.available_width(), middle_h), |ui| {
-            ui.horizontal(|ui| {
-                // Waveform visualization card
-                ui.vertical(|ui| {
-                    ui.set_width((ui.available_width() * 0.58).max(280.0));
-                    Frame::new()
-                        .fill(ui.tokens().glass_panel(0.2))
-                        .stroke(Stroke::new(1.0, ui.tokens().glass_panel(0.15)))
-                        .corner_radius(CornerRadius::same(8))
-                        .inner_margin(egui::Margin::same(12))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new("Audio Visualizer & A-B Loop Status").font(typography::bold(13.0)));
-                            if let Some(ab) = self.playback_state.ab_loop {
-                                let end_str = ab.end.map(|e| format!("{:.1}s", e)).unwrap_or_else(|| "...".into());
-ui.label(RichText::new(format!("A-B Loop: {:.1}s — {}", ab.start, end_str)).color(ui.tokens().accent));
-                            } else {
-                                ui.label(RichText::new("A-B Loop: Inactive").color(ui.tokens().text_dim));
-                            }
+        let body = shell.body.shrink2(vec2(8.0, 0.0));
+        ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+            ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
 
-                            // Waveform bars
-                            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 90.0), Sense::hover());
-                            let bars = 32;
-                            let bar_w = rect.width() / bars as f32;
-                            for i in 0..bars {
-                                let phase = (i as f32 * 0.3) + (now as f32 * 5.0);
-                                let h_factor = if self.playback_state.playing && !self.playback_state.buffering {
-                                    phase.sin().abs() * 0.8 + 0.15
-                                } else {
-                                    0.05
-                                };
-                                let h = rect.height() * h_factor;
-                                let bar_rect = Rect::from_min_max(
-                                    pos2(rect.left() + i as f32 * bar_w + 1.0, rect.bottom() - h),
-                                    pos2(rect.left() + (i + 1) as f32 * bar_w - 1.0, rect.bottom()),
-                                );
-                                ui.painter().rect_filled(bar_rect, 2.0, ui.tokens().accent.gamma_multiply(0.75));
-                            }
-                        });
+            // Controls: preset switcher, playback simulation, track picker
+            glass_panel(ui, |ui| {
+                ui.set_width(ui.available_width());
+                caption(ui, "PRESET");
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                    let presets = [
+                        ("rusty-ui", "Docked"),
+                        ("liquid-glass", "Frosted pill"),
+                        ("vinyl-studio", "Spinning vinyl"),
+                        ("spotlight-stage", "Top transport"),
+                    ];
+                    for (id, label) in presets {
+                        let is_curr = ctx.preset().id == id;
+                        if Chip::new(label, is_curr).style(ChipStyle::Filled).show(ui).clicked() {
+                            ctx.set_preset(id);
+                            self.log(format!("Applied preset '{id}'"));
+                        }
+                    }
                 });
 
-                // Live Event Stream Log
-                ui.vertical(|ui| {
-                    Frame::new()
-                        .fill(ui.tokens().glass_panel(0.2))
-                        .stroke(Stroke::new(1.0, ui.tokens().glass_panel(0.15)))
-                        .corner_radius(CornerRadius::same(8))
-                        .inner_margin(egui::Margin::same(12))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new("Live PlaybackBarOutput Events").font(typography::bold(13.0)));
-                            for ev in self.log_events.iter().rev() {
-                                ui.label(RichText::new(ev).font(typography::regular(11.0)).color(ui.tokens().text_dim));
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(36.0, 8.0);
+                    ui.vertical(|ui| {
+                        caption(ui, "PLAYBACK");
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 16.0;
+                            if Pill::new(if self.playback_state.playing { "Pause" } else { "Play" })
+                                .primary(true)
+                                .show(ui)
+                                .clicked()
+                            {
+                                self.playback_state.playing = !self.playback_state.playing;
+                                self.log(format!("Playback toggled: playing={}", self.playback_state.playing));
+                            }
+                            checkbox(ui, &mut self.playback_state.buffering, "Buffering");
+                            checkbox(ui, &mut self.long_title_mode, "Long marquee title");
+                        });
+                    });
+                    ui.vertical(|ui| {
+                        caption(ui, "TRACK");
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            let n = DEMO_TRACKS.len();
+                            for (i, t) in DEMO_TRACKS.iter().enumerate() {
+                                let seg = match i {
+                                    0 => SegmentPos::First,
+                                    i if i + 1 == n => SegmentPos::Last,
+                                    _ => SegmentPos::Middle,
+                                };
+                                let label = format!("Track {}", i + 1);
+                                let resp = Chip::new(&label, self.track_idx == i).segment(seg).show(ui);
+                                if resp.on_hover_text(t.title).clicked() {
+                                    self.apply_track(&ctx, i);
+                                }
                             }
                         });
+                    });
+                });
+            });
+
+            // Visualizer + event log side by side, filling the remaining height
+            let rest = ui.available_rect_before_wrap();
+            let split = (rest.width() * 0.6).max(280.0).min(rest.width());
+            let viz_rect = rest.with_max_x(rest.left() + split - 7.0);
+            let log_rect = rest.with_min_x(rest.left() + split + 7.0);
+
+            ui.scope_builder(UiBuilder::new().max_rect(viz_rect), |ui| {
+                glass_panel(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    ui.label(RichText::new("Audio visualizer").font(typography::semibold(14.5)).color(ui.tokens().text));
+                    if let Some(ab) = self.playback_state.ab_loop {
+                        let end_str = ab.end.map(|e| format!("{e:.1}s")).unwrap_or_else(|| "…".into());
+                        ui.label(RichText::new(format!("A-B loop: {:.1}s — {end_str}", ab.start)).color(ui.tokens().accent));
+                    } else {
+                        ui.label(
+                            RichText::new("A-B loop inactive · right-click the timeline to set A, then B")
+                                .font(typography::regular(12.0))
+                                .color(ui.tokens().text_dim),
+                        );
+                    }
+                    ui.add_space(8.0);
+
+                    let h = ui.available_height().clamp(60.0, 220.0);
+                    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+                    let bars = 40;
+                    let bar_w = rect.width() / bars as f32;
+                    let live = self.playback_state.playing && !self.playback_state.buffering;
+                    for i in 0..bars {
+                        let phase = (i as f32 * 0.3) + (now as f32 * 5.0);
+                        let h_factor = if live { phase.sin().abs() * 0.8 + 0.15 } else { 0.05 };
+                        let bh = rect.height() * h_factor;
+                        let bar_rect = Rect::from_min_max(
+                            pos2(rect.left() + i as f32 * bar_w + 2.0, rect.bottom() - bh),
+                            pos2(rect.left() + (i + 1) as f32 * bar_w - 2.0, rect.bottom()),
+                        );
+                        ui.painter().rect_filled(bar_rect, 3.0, ui.tokens().accent.gamma_multiply(0.85));
+                    }
+                });
+            });
+
+            ui.scope_builder(UiBuilder::new().max_rect(log_rect), |ui| {
+                glass_panel(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    ui.label(RichText::new("PlaybackBarOutput events").font(typography::semibold(14.5)).color(ui.tokens().text));
+                    ui.add_space(6.0);
+                    for (i, ev) in self.log_events.iter().rev().enumerate() {
+                        let c = if i == 0 { ui.tokens().text } else { ui.tokens().text_dim };
+                        ui.label(RichText::new(ev).font(typography::regular(12.0)).color(c));
+                    }
                 });
             });
         });
 
         // Bottom Persistent PlaybackBar
-        let bar_rect = Rect::from_min_size(
-            pos2(ui.max_rect().left(), ui.max_rect().bottom() - 76.0),
-            vec2(ui.max_rect().width(), 76.0),
-        );
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
+        ui.scope_builder(UiBuilder::new().max_rect(shell.bottom), |ui| {
             let track = &DEMO_TRACKS[self.track_idx];
             let title = if self.long_title_mode { track.title } else { "Short Title" };
             let artists = [TextLink { label: track.artist, clickable: true }];
@@ -370,6 +380,17 @@ ui.label(RichText::new(format!("A-B Loop: {:.1}s — {}", ab.start, end_str)).co
             }
         });
     }
+}
+
+/// Translucent rounded panel that lets the animated backdrop glow through.
+fn glass_panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(ui.tokens().panel(0.42))
+        .stroke(Stroke::new(1.0, ui.tokens().glass(0.10)))
+        .corner_radius(CornerRadius::same(14))
+        .inner_margin(Margin::same(18))
+        .show(ui, add)
+        .inner
 }
 
 fn main() -> eframe::Result {
