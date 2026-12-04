@@ -288,7 +288,15 @@ impl<'a> MediaCard<'a> {
     /// Displays the card in `ui`.
     pub fn show(self, ui: &mut Ui) -> CardResponse {
         let width = self.width;
-        let height = width + 58.0;
+        // Reserve room for a two-line title plus the subtitle so every card in a shelf
+        // shares one height and wrapped titles never spill below the card surface.
+        let (title_px, title_weight) = {
+            let cl = &ui.preset().app.card_look;
+            (cl.title_px, cl.title_weight)
+        };
+        let (title_id, sub_id) = (ui.theme().weighted(title_weight, title_px), ui.theme().regular(13.0));
+        let (title_line, sub_line) = ui.fonts_mut(|f| (f.row_height(&title_id), f.row_height(&sub_id)));
+        let height = width + 14.0 + 2.0 * title_line + sub_line + 12.0;
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         let resp = named(resp, self.title).on_hover_cursor(egui::CursorIcon::PointingHand);
 
@@ -434,10 +442,12 @@ impl<'a> MediaCard<'a> {
             play_clicked = p_named.clicked();
         }
 
-        // Title text
+        // Title text (inset when the preset paints a card surface behind it)
+        let pad = if look.card_fill > 0.0 || look.card_stroke > 0.0 { 10.0 } else { 0.0 };
+        let text_w = (width - 2.0 * pad).max(1.0);
         let tcolor = ui.tokens().text;
         let title_font = ui.theme().weighted(cl.title_weight, cl.title_px);
-        let title_pos = pos2(rect.left(), img.bottom() + 10.0);
+        let title_pos = pos2(rect.left() + pad, img.bottom() + 10.0);
         let title_h = if let Some(ch) = self.badge {
             let (tr, _) = crate::components::badges::title_with_badge(
                 ui,
@@ -446,11 +456,11 @@ impl<'a> MediaCard<'a> {
                 Some(ch),
                 title_font,
                 tcolor,
-                width,
+                text_w,
             );
             tr.height()
         } else {
-            let title_g = galley_wrapped(ui, self.title, title_font, tcolor, width, 2);
+            let title_g = galley_wrapped(ui, self.title, title_font, tcolor, text_w, 2);
             let th = title_g.size().y;
             galley_tipped(ui, title_pos, title_g, tcolor, self.title);
             th
@@ -461,12 +471,12 @@ impl<'a> MediaCard<'a> {
         let sub_color = colors::with_alpha(ui.tokens().text_dim, cl.subtitle_alpha);
         let (link_rect, link_hit) = linked_text(
             ui,
-            pos2(rect.left(), sub_y),
+            pos2(rect.left() + pad, sub_y),
             self.subtitle,
             self.links,
             ui.theme().regular(13.0),
             sub_color,
-            width - 36.0,
+            text_w - 36.0,
         );
         let _ = link_rect;
 

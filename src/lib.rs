@@ -28,7 +28,7 @@ pub use utils::icons::{Icon, icon};
 
 /// Ergonomic 1-import public prelude for `rusty-ui`.
 pub mod prelude {
-    pub use crate::effects::backdrop::{Art, KawarpBackground, KawarpParams};
+    pub use crate::effects::backdrop::{Art, KawarpBackground, KawarpParams, paint_page_background};
     pub use crate::theme::animations::{ANIM_OFF, ANIM_SPEED_RANGE};
     pub use crate::theme::colors::Tokens;
     pub use crate::theme::presets::Preset;

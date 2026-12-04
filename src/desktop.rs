@@ -274,6 +274,41 @@ impl Titlebar {
         Some(child)
     }
 
+    /// Clears per-frame notch reservations. The desktop runner calls this at the start of
+    /// every frame; call it yourself when driving a `Titlebar` outside the runner.
+    pub fn begin_frame(&mut self) {
+        self.taken_end = 0.0;
+        self.taken_start = 0.0;
+    }
+
+    /// Lays out `add` inside the leading (start) notch, sizing the notch to its contents.
+    /// Does nothing when the titlebar is native, since the OS already draws the title there.
+    pub fn start_notch_contents(&mut self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+        if !self.custom {
+            return;
+        }
+        let s = ui.ctx().content_rect();
+        let left = s.left() + Self::NOTCH_PAD_EDGE + Self::NOTCH_PAD_IN + self.taken_start;
+        let max_w = (s.width() * 0.4).max(0.0);
+        let rect = Rect::from_x_y_ranges(
+            left..=left + max_w,
+            s.top() + Self::NOTCH_TOP..=s.top() + Self::NOTCH_TOP + Self::NOTCH_BUTTON.y,
+        );
+        let items_layer = egui::LayerId::new(Order::Foreground, Id::unique("notch-start-items"));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .layer_id(items_layer)
+                .max_rect(rect)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        child.set_clip_rect(s);
+        add(&mut child);
+        let used = child.min_rect().width();
+        if used > 0.5 {
+            self.taken_start += Self::NOTCH_PAD_IN + used + Self::NOTCH_GAP;
+        }
+    }
+
     pub fn drag_area(&self, ui: &Ui, rect: Rect, id: &str) {
         if !self.custom {
             return;
@@ -524,7 +559,9 @@ impl eframe::App for DesktopAppRunner {
         self.autoscroll.filter(&mut raw.events, Some(ctx.input(|i| i.time)), 1.0 / 60.0);
         self.autoscroll.tell(&ctx);
 
-        self.app.top_notch(ui);
+        self.titlebar.begin_frame();
+        let app = &mut self.app;
+        self.titlebar.start_notch_contents(ui, |ui| app.top_notch(ui));
         self.app.ui(ui, &mut self.titlebar);
         self.titlebar.paint_and_interact(ui);
 
@@ -616,7 +653,8 @@ pub fn run_desktop(
                     ..Default::default()
                 };
                 ctx.run_ui(raw, |ui| {
-                    app.top_notch(ui);
+                    titlebar.begin_frame();
+                    titlebar.start_notch_contents(ui, |ui| app.top_notch(ui));
                     app.ui(ui, &mut titlebar);
                     titlebar.paint_and_interact(ui);
                 })

@@ -7,7 +7,9 @@ pub mod blur;
 pub mod gradients;
 pub mod shadows;
 
-pub use backdrop::{Art, KawarpBackground, KawarpParams, WindowBackdrop, readable_dim};
+pub use backdrop::{
+    Art, KawarpBackground, KawarpParams, WindowBackdrop, paint_page_background, readable_dim,
+};
 pub use blur::{Frost, frost, frost_bright, glass_ready};
 #[cfg(feature = "glow")]
 pub use blur::{destroy_glass, install_glass};

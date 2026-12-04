@@ -445,6 +445,62 @@ pub fn readable_dim(shown: f32) -> f32 {
     eased / shown
 }
 
+// ------------------------------------------------------------------ preset page background
+
+/// Paints the active preset's page background (`preset.background`) into `rect`.
+///
+/// `Kawarp` and cover modes draw `kawarp` (when given) dimmed by the preset's `page_dim`
+/// and darkened by its `scrim`; `AccentGradient` fades the accent into `tokens.bg`; every
+/// other mode, or a missing `kawarp`, falls back to a flat `tokens.bg` fill. In light
+/// appearance a translucent wash keeps dark text readable over the artwork.
+pub fn paint_page_background(ui: &egui::Ui, rect: Rect, kawarp: Option<&KawarpBackground>) {
+    use crate::theme::ThemeUiExt;
+    use crate::theme::colors::{lerp_color, with_alpha};
+    use crate::theme::presets::BgMode;
+
+    if !is_valid_rect(rect) {
+        return;
+    }
+    let preset = ui.preset();
+    let tokens = ui.tokens();
+    let bg = &preset.background;
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, tokens.bg);
+
+    match (bg.mode, kawarp) {
+        (BgMode::Kawarp | BgMode::CoverStatic | BgMode::CoverFullbleed, Some(k)) => {
+            let animated = bg.mode == BgMode::Kawarp;
+            k.paint(
+                painter,
+                rect,
+                KawarpParams {
+                    time: ui.input(|i| i.time) as f32 * bg.speed.max(0.0),
+                    intensity: if animated { bg.intensity } else { 0.0 },
+                    saturation: bg.saturation,
+                    scale: bg.scale.max(1.0),
+                    dim: bg.page_dim,
+                    dither: bg.dither,
+                    ..Default::default()
+                },
+            );
+            if bg.scrim > 0.0 {
+                painter.rect_filled(rect, 0.0, with_alpha(Color32::BLACK, bg.scrim.clamp(0.0, 1.0)));
+            }
+            if tokens.light {
+                painter.rect_filled(rect, 0.0, with_alpha(tokens.bg, 0.78));
+            }
+            if animated {
+                ui.ctx().request_repaint();
+            }
+        }
+        (BgMode::AccentGradient, _) => {
+            let top = lerp_color(tokens.bg, tokens.accent, if tokens.light { 0.10 } else { 0.16 });
+            super::gradients::vgradient(painter, rect.with_max_y(rect.center().y), top, tokens.bg);
+        }
+        _ => {}
+    }
+}
+
 // ------------------------------------------------------------------ Kawarp animated backdrop
 
 /// Per-frame parameters for [`KawarpBackground::paint`].

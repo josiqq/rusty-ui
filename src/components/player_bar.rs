@@ -658,7 +658,10 @@ impl<'a> PlaybackBar<'a> {
 
             // Track title & badge
             let title_font = typography::weighted(chrome.bar_title_weight, chrome.bar_title_px);
-            let title_max_w = title_w(row.center().x - 140.0 - song_x);
+            // Song-in-the-middle layouts start right of center, so their room runs to the
+            // right-hand cluster (rating, volume) instead of to the centered transport.
+            let room = if song_middle { row.right() - 220.0 - song_x } else { row.center().x - 140.0 - song_x };
+            let title_max_w = title_w(room);
             let (tr, elided) = if let Some(badge) = track.badge {
                 let ppp = ctx.pixels_per_point();
                 let b_size = (title_font.size * 0.8 * ppp).round().max(9.0);
@@ -722,6 +725,7 @@ impl<'a> PlaybackBar<'a> {
                     if el {
                         tip_if_elided(ui, ar, &galley(ui, album.label, byline_font.clone(), byline_color, title_max_w), album.label);
                     }
+                    ax = ar.right();
                 }
             }
 
