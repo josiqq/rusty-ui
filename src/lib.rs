@@ -36,7 +36,7 @@ pub mod prelude {
         AccentSource, Appearance, Theme, ThemeContextExt, ThemeOverride, ThemeState, ThemeUiExt,
         install,
     };
-    pub use crate::utils::icons::{Icon, icon};
+    pub use crate::utils::icons::{Icon, icon, lucide};
 
     #[cfg(feature = "desktop")]
     pub use crate::desktop::{DesktopApp, DesktopConfig, NotchSide, Titlebar, TitlebarMode};
@@ -49,6 +49,7 @@ pub mod prelude {
         title_with_badge,
     };
     pub use crate::components::buttons::{
+        Button, ButtonSize, ButtonVariant,
         IconButton, IntoHoldSecs, MoreButton, Pill, PillResponse, PlayPauseButton,
         icon_button, more_button, more_pill, pause_bars, pill, play_pause_glyph,
         play_triangle,
@@ -61,8 +62,29 @@ pub mod prelude {
         time_toggle, tip_if_elided,
     };
 
+    // Components: feedback
+    pub use crate::components::feedback::{
+        Alert, AlertResponse, Badge, BadgeVariant, EmptyState, Intent, ProgressBar, Spinner,
+        paint_spinner, separator, separator_label,
+    };
+
+    // Components: disclosure & forms
+    pub use crate::components::disclosure::{
+        Breadcrumb, Collapsible, CollapsibleResponse, Pagination, Tabs, TabsVariant,
+        accordion_item, page_slots,
+    };
+    pub use crate::components::forms::{Field, RadioGroup};
+
+    // Components: overlays & data
+    pub use crate::components::overlays::{Popover, Sheet, SheetSide};
+    pub use crate::components::table::{
+        Column, ColumnWidth, DataTable, TableResponse, TableSort, cell_text,
+    };
+
     // Components: menus
     pub use crate::components::menus::{
+        DropdownMenu, MenuBar, MenuBarUi, MenuItem, dropdown, menu_checkbox, menu_item,
+        menu_label, menu_radio, menu_submenu,
         MenuIconItem, context_popup, menu_action, menu_body, menu_choice, menu_divider,
         menu_icon_strip, menu_popup, popup_extras, right_click_menu,
     };

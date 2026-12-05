@@ -7,11 +7,16 @@ pub mod badges;
 pub mod buttons;
 pub mod cards;
 pub mod dialogs;
+pub mod disclosure;
+pub mod feedback;
+pub mod forms;
 pub mod inputs;
 pub mod lists;
 pub mod menus;
 pub mod navigation;
+pub mod overlays;
 pub mod player_bar;
+pub mod table;
 pub mod tooltips;
 
 pub use lists::{
@@ -51,6 +56,7 @@ pub use badges::{
     title_with_badge,
 };
 pub use buttons::{
+    Button, ButtonSize, ButtonVariant,
     IconButton, IntoHoldSecs, MoreButton, Pill, PillResponse, PlayPauseButton,
     icon_button, more_button, more_pill, pause_bars, pill, play_pause_glyph,
     play_triangle,
@@ -62,7 +68,20 @@ pub use inputs::{
     inline_filter_box, option_row, option_row_marked, search_field, segmented_control,
     slider, stepper, switch_row, text_field, to_hsv, toggle, volume_slider,
 };
+pub use disclosure::{
+    Breadcrumb, Collapsible, CollapsibleResponse, Pagination, Tabs, TabsVariant, accordion_item,
+    page_slots,
+};
+pub use forms::{Field, RadioGroup};
+pub use overlays::{Popover, Sheet, SheetSide};
+pub use table::{Column, ColumnWidth, DataTable, TableResponse, TableSort, cell_text};
+pub use feedback::{
+    Alert, AlertResponse, Badge, BadgeVariant, EmptyState, Intent, ProgressBar, Spinner,
+    paint_spinner, separator, separator_label,
+};
 pub use menus::{
+    DropdownMenu, MenuBar, MenuBarUi, MenuItem, dropdown, menu_checkbox, menu_item,
+    menu_label, menu_radio, menu_submenu,
     MenuIconItem, context_popup, menu_action, menu_body, menu_choice, menu_divider,
     menu_icon_strip, menu_popup, popup_extras, right_click_menu,
 };

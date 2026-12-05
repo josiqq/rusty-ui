@@ -756,3 +756,248 @@ fn paint_buffering_spinner(ui: &Ui, center: Pos2, radius: f32, color: Color32) {
         Stroke::new(2.0, colors::with_alpha(color, 0.85)),
     ));
 }
+
+// ------------------------------------------------------------------ Button (shadcn-style variants)
+
+/// Visual variant of a [`Button`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ButtonVariant {
+    /// Solid accent fill: the main action of a view.
+    #[default]
+    Default,
+    /// Soft neutral fill.
+    Secondary,
+    /// Transparent with a hairline border.
+    Outline,
+    /// No chrome until hovered: toolbars and menus.
+    Ghost,
+    /// Solid red for irreversible actions.
+    Destructive,
+    /// Accent-colored text that underlines on hover.
+    Link,
+}
+
+/// Size of a [`Button`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ButtonSize {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+    /// Square button sized for a single icon.
+    Icon,
+}
+
+impl ButtonSize {
+    fn metrics(self) -> (f32, f32, f32) {
+        // (height, horizontal padding, font size)
+        match self {
+            ButtonSize::Sm => (30.0, 12.0, 13.0),
+            ButtonSize::Md => (36.0, 16.0, 14.0),
+            ButtonSize::Lg => (42.0, 22.0, 15.0),
+            ButtonSize::Icon => (36.0, 0.0, 14.0),
+        }
+    }
+}
+
+/// Rectangular button with shadcn-style variants, sizes, icons, and a loading state.
+pub struct Button<'a> {
+    label: &'a str,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    icon: Option<Icon>,
+    trailing: Option<Icon>,
+    disabled: bool,
+    loading: bool,
+    selected: bool,
+    min_width: f32,
+}
+
+impl<'a> Button<'a> {
+    pub fn new(label: &'a str) -> Self {
+        Self {
+            label,
+            variant: ButtonVariant::Default,
+            size: ButtonSize::Md,
+            icon: None,
+            trailing: None,
+            disabled: false,
+            loading: false,
+            selected: false,
+            min_width: 0.0,
+        }
+    }
+
+    /// Square icon-only button; `a11y_name` is announced to screen readers and shown on hover.
+    pub fn icon_only(icon: impl Into<Icon>, a11y_name: &'a str) -> Self {
+        Self::new(a11y_name).icon(icon).size(ButtonSize::Icon).variant(ButtonVariant::Ghost)
+    }
+
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn secondary(self) -> Self {
+        self.variant(ButtonVariant::Secondary)
+    }
+
+    pub fn outline(self) -> Self {
+        self.variant(ButtonVariant::Outline)
+    }
+
+    pub fn ghost(self) -> Self {
+        self.variant(ButtonVariant::Ghost)
+    }
+
+    pub fn destructive(self) -> Self {
+        self.variant(ButtonVariant::Destructive)
+    }
+
+    pub fn link(self) -> Self {
+        self.variant(ButtonVariant::Link)
+    }
+
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn small(self) -> Self {
+        self.size(ButtonSize::Sm)
+    }
+
+    pub fn large(self) -> Self {
+        self.size(ButtonSize::Lg)
+    }
+
+    /// Leading icon.
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Trailing icon (e.g. a chevron for dropdown triggers).
+    pub fn trailing_icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.trailing = Some(icon.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Replaces the leading icon with a spinner and ignores clicks.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// Keeps the hovered look, e.g. while the button's menu is open.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width.max(0.0);
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let (h, pad, font_px) = self.size.metrics();
+        let icon_only = self.size == ButtonSize::Icon;
+        let font = typography::semibold(font_px);
+        let text = (!icon_only).then(|| galley(ui, self.label, font, Color32::PLACEHOLDER, f32::INFINITY));
+        let icon_px = font_px + 2.0;
+        let gap = 7.0;
+        let lead = self.icon.is_some() || self.loading;
+        let content_w = text.as_ref().map_or(0.0, |g| g.size().x)
+            + if lead { icon_px + if icon_only { 0.0 } else { gap } } else { 0.0 }
+            + if self.trailing.is_some() { icon_px + gap } else { 0.0 };
+        let width = if icon_only { h } else { (content_w + 2.0 * pad).max(self.min_width) };
+
+        let inert = self.disabled || self.loading;
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, h), if inert { Sense::hover() } else { Sense::click() });
+        let mut resp = named(resp, self.label);
+        if !inert {
+            resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+        if icon_only {
+            resp = resp.on_hover_text(self.label);
+        }
+
+        let t = ui.tokens();
+        let hot = (resp.hovered() && !inert) || self.selected;
+        let hv = animations::anim_bool(ui.ctx(), resp.id.with("h"), hot, 0.12);
+        let down = resp.is_pointer_button_down_on() && !inert;
+        let radius = (ui.preset().chrome.radius * 0.45).clamp(4.0, h / 2.0);
+        let r = if down { rect.shrink(1.0) } else { rect };
+        let lift = |c: Color32| {
+            if t.light {
+                colors::lerp_color(c, Color32::BLACK, 0.10 * hv)
+            } else {
+                colors::lerp_color(c, Color32::WHITE, 0.12 * hv)
+            }
+        };
+
+        let destructive = Color32::from_rgb(220, 38, 38);
+        let (fill, stroke, fg) = match self.variant {
+            ButtonVariant::Default => {
+                let a = t.accent;
+                (lift(a), None, colors::on_fill(a))
+            }
+            ButtonVariant::Secondary => (t.glass(0.10 + 0.06 * hv), None, t.text),
+            ButtonVariant::Outline => (t.glass(0.07 * hv), Some(t.glass(0.18 + 0.06 * hv)), t.text),
+            ButtonVariant::Ghost => (t.glass(0.09 * hv), None, t.text),
+            ButtonVariant::Destructive => (lift(destructive), None, Color32::WHITE),
+            ButtonVariant::Link => (Color32::TRANSPARENT, None, t.readable_accent()),
+        };
+
+        let mut painter = ui.painter().clone();
+        if self.disabled {
+            painter.set_opacity(0.45);
+        }
+        if fill != Color32::TRANSPARENT {
+            painter.rect_filled(r, radius, fill);
+        }
+        if let Some(s) = stroke {
+            painter.rect_stroke(r, radius, Stroke::new(1.0, s), StrokeKind::Inside);
+        }
+        focus_ring(ui, &resp, r, radius);
+
+        let mut x = r.center().x - content_w / 2.0;
+        let cy = r.center().y;
+        if self.loading {
+            crate::components::feedback::paint_spinner(ui, pos2(x + icon_px / 2.0, cy), icon_px / 2.0 - 1.0, fg);
+            x += icon_px + gap;
+        } else if let Some(i) = self.icon.clone() {
+            paint_icon_with(&painter, ui, pos2(x + icon_px / 2.0, cy), i, icon_px, fg);
+            x += icon_px + if icon_only { 0.0 } else { gap };
+        }
+        if let Some(g) = text {
+            let w = g.size().x;
+            let top = cy - g.size().y / 2.0;
+            painter.galley(pos2(x, top), g, fg);
+            if self.variant == ButtonVariant::Link && hv > 0.0 {
+                painter.hline(x..=x + w, top + font_px + 3.0, Stroke::new(1.0, colors::with_alpha(fg, hv)));
+            }
+            x += w + gap;
+        }
+        if let Some(i) = self.trailing.clone() {
+            paint_icon_with(&painter, ui, pos2(x + icon_px / 2.0, cy), i, icon_px - 2.0, colors::with_alpha(fg, 0.75));
+        }
+
+        let enabled = !inert;
+        let label = self.label;
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+        resp
+    }
+}
+
+/// Paints `icon` honoring the painter's opacity (used for disabled buttons).
+fn paint_icon_with(painter: &egui::Painter, ui: &Ui, center: Pos2, icon: Icon, size: f32, color: Color32) {
+    let color = colors::with_alpha(color, painter.opacity());
+    icon_at(ui, center, icon, size, color);
+}

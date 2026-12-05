@@ -97,6 +97,100 @@ pub mod icon {
     }
 }
 
+/// Supplementary Lucide outlines (ISC) drawn as vector icons, for glyphs outside the bundled
+/// icon-font subset. Each function returns a ready-to-use [`Icon`].
+///
+/// ```ignore
+/// Button::new("Save").icon(lucide::save()).show(ui);
+/// ```
+pub mod lucide {
+    use super::Icon;
+
+    macro_rules! lucide_icons {
+        ($($(#[$doc:meta])* $name:ident => $d:expr;)*) => {
+            $(
+                $(#[$doc])*
+                pub fn $name() -> Icon {
+                    Icon::lucide_path($d)
+                }
+            )*
+
+            /// Every supplementary icon as `(name, constructor)`, for galleries and tests.
+            pub const ALL: &[(&str, fn() -> Icon)] = &[$((stringify!($name), $name)),*];
+        };
+    }
+
+    lucide_icons! {
+        /// Circle with an "i".
+        info => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 16v-4M12 7.5v1";
+        /// Circle with a check mark.
+        circle_check => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M9 12l2 2l4 -4";
+        /// Circle with an exclamation mark.
+        circle_alert => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 8v4M12 15.5v1";
+        /// Circle with a question mark.
+        circle_help => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M9.09 9a3 3 0 0 1 5.83 1c0 2 -3 3 -3 3M12 16.5v1";
+        /// Warning triangle.
+        triangle_alert => "M21.73 18l-8 -14a2 2 0 0 0 -3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73 -3ZM12 9v4M12 16.5v1";
+        /// Plus sign.
+        plus => "M5 12h14M12 5v14";
+        /// Minus sign.
+        minus => "M5 12h14";
+        /// Pencil (edit).
+        pencil => "M21.174 6.812a1 1 0 0 0 -3.986 -3.987L3.842 16.174a2 2 0 0 0 -0.5 0.83l-1.321 4.352a0.5 0.5 0 0 0 0.623 0.622l4.353 -1.32a2 2 0 0 0 0.83 -0.497zM15 5l4 4";
+        /// Document page.
+        file => "M15 2H6a2 2 0 0 0 -2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2V7ZM14 2v4a2 2 0 0 0 2 2h4";
+        /// Document page with a plus.
+        file_plus => "M15 2H6a2 2 0 0 0 -2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2V7ZM14 2v4a2 2 0 0 0 2 2h4M9 15h6M12 12v6";
+        /// Closed folder.
+        folder => "M20 20a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9a2 2 0 0 1 -1.69 -.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2Z";
+        /// Folder with a plus.
+        folder_plus => "M20 20a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9a2 2 0 0 1 -1.69 -.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2ZM12 10v6M9 13h6";
+        /// Floppy disk.
+        save => "M15.2 3a2 2 0 0 1 1.4 0.6l3.8 3.8a2 2 0 0 1 0.6 1.4V19a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2zM17 21v-7a1 1 0 0 0 -1 -1H8a1 1 0 0 0 -1 1v7M7 3v4a1 1 0 0 0 1 1h7";
+        /// Arrow pointing up.
+        arrow_up => "M5 12l7 -7l7 7M12 19V5";
+        /// Arrow pointing down.
+        arrow_down => "M12 5v14M19 12l-7 7l-7 -7";
+        /// Up and down arrows (sort).
+        arrow_up_down => "M21 16l-4 4l-4 -4M17 20V4M3 8l4 -4l4 4M7 4v16";
+        /// Notification bell.
+        bell => "M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 0.74 -1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499 -1.411 5.956 -2.738 7.326";
+        /// Inbox tray.
+        inbox => "M22 12h-6l-2 3h-4l-2 -3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2 -2v-6l-3.45 -6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0 -1.79 1.11z";
+        /// Curved arrow back.
+        undo => "M9 14L4 9l5 -5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1 -5.5 5.5H11";
+        /// Curved arrow forward.
+        redo => "M15 14l5 -5l-5 -5M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13";
+        /// Box with an up arrow.
+        share => "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-8M16 6l-4 -4l-4 4M12 2v13";
+        /// Window with a left panel.
+        panel_left => "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2zM9 3v18";
+        /// Double chevron left.
+        chevrons_left => "M11 17l-5 -5l5 -5M18 17l-5 -5l5 -5";
+        /// Double chevron right.
+        chevrons_right => "M6 17l5 -5l-5 -5M13 17l5 -5l-5 -5";
+        /// Three dots in a row.
+        ellipsis => "M5 11.5v1M12 11.5v1M19 11.5v1";
+        /// Picture frame.
+        image => "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2zM21 15l-3.086 -3.086a2 2 0 0 0 -2.828 0L6 21M7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0";
+        /// Envelope.
+        mail => "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2zM22 7l-8.97 5.7a1.94 1.94 0 0 1 -2.06 0L2 7";
+        /// Sun.
+        sun => "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41";
+        /// Crescent moon.
+        moon => "M12 3a6 6 0 0 0 9 9a9 9 0 1 1 -9 -9Z";
+        /// Four squares.
+        layout_grid => "M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1H4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1zM15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1zM15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1H4a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z";
+        /// Bulleted list.
+        list => "M2.5 12h1M2.5 18h1M2.5 6h1M8 12h13M8 18h13M8 6h13";
+        /// Arrow entering a door.
+        log_in => "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-4M10 17l5 -5l-5 -5M15 12H3";
+        /// Keyboard.
+        keyboard => "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2zM5.5 8h1M9.5 8h1M13.5 8h1M17.5 8h1M7.5 12h1M11.5 12h1M15.5 12h1M7 16h10";
+    }
+}
+
+
 /// Polymorphic icon descriptor accepted via `impl Into<Icon>` across components.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Icon {
