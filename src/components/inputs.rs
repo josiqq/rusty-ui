@@ -1553,8 +1553,25 @@ impl<'a> SearchInput<'a> {
             SearchMode::Inline => h / 2.0,
             _ => preset.app.search_radius,
         };
+        // As in ytm-rs: a theme's own box colour (`search_look.color`) replaces the white
+        // wash on dark pages; on light pages such themes fall back to a faint fill.
         let alpha = preset.app.search_alpha;
-        ui.painter().rect_filled(rect, rad, ui.tokens().glass(alpha));
+        let tokens = ui.tokens();
+        let own = &preset.app.search_look.color;
+        let fill = match crate::theme::presets::hex(own).filter(|_| !tokens.light) {
+            Some(c) => colors::with_alpha(c, alpha),
+            None if !own.is_empty() => tokens.glass(0.09),
+            None => tokens.glass(alpha),
+        };
+        ui.painter().rect_filled(rect, rad, fill);
+        if preset.app.search_border > 0.0 {
+            ui.painter().rect_stroke(
+                rect,
+                rad,
+                Stroke::new(1.0, tokens.glass(preset.app.search_border)),
+                StrokeKind::Inside,
+            );
+        }
 
         let lead_icon = self.leading_icon.unwrap_or(icon::SEARCH);
         icon_at(

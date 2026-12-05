@@ -611,8 +611,13 @@ impl ShowcaseApp {
             ui.vertical(|ui| {
                 caption(ui, "PRESET");
                 let builtin_presets = rusty_ui::theme::presets::builtin();
-                let options: Vec<(String, &str)> = builtin_presets.iter().map(|p| (p.id.clone(), p.name.as_str())).collect();
-                let mut selected_id = ctx.preset().id.clone();
+                let active = ctx.preset();
+                let mut options: Vec<(String, &str)> = builtin_presets.iter().map(|p| (p.id.clone(), p.name.as_str())).collect();
+                // A preset loaded from JSON is not built in: list it too so the selector shows it.
+                if !options.iter().any(|(id, _)| *id == active.id) {
+                    options.push((active.id.clone(), active.name.as_str()));
+                }
+                let mut selected_id = active.id.clone();
                 ui.horizontal(|ui| {
                     if Select::new(&mut selected_id, &options).name("Preset").width(170.0).show(ui).changed() {
                         ctx.set_preset(&selected_id);

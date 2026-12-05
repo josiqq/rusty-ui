@@ -447,16 +447,17 @@ pub fn readable_dim(shown: f32) -> f32 {
 
 // ------------------------------------------------------------------ preset page background
 
-/// Paints the active preset's page background (`preset.background`) into `rect`.
+/// Paints the active preset's page background into `rect`.
 ///
-/// `Kawarp` and cover modes draw `kawarp` (when given) dimmed by the preset's `page_dim`
-/// and darkened by its `scrim`; `AccentGradient` fades the accent into `tokens.bg`; every
-/// other mode, or a missing `kawarp`, falls back to a flat `tokens.bg` fill. In light
-/// appearance a translucent wash keeps dark text readable over the artwork.
+/// Like ytm-rs, browse pages follow `preset.app.page_bg`: `Same` reuses `background.mode`,
+/// `Static` shows the blurred cover without motion, `Accent` fades the accent into
+/// `tokens.bg`, and `Solid` is a flat `tokens.bg` fill. Cover modes draw `kawarp` (when given)
+/// dimmed by `page_dim` and darkened by `scrim`; without `kawarp` they fall back to the flat
+/// fill. In light appearance a translucent wash keeps dark text readable over the artwork.
 pub fn paint_page_background(ui: &egui::Ui, rect: Rect, kawarp: Option<&KawarpBackground>) {
     use crate::theme::ThemeUiExt;
     use crate::theme::colors::{lerp_color, with_alpha};
-    use crate::theme::presets::BgMode;
+    use crate::theme::presets::{BgMode, PageBg};
 
     if !is_valid_rect(rect) {
         return;
@@ -464,12 +465,18 @@ pub fn paint_page_background(ui: &egui::Ui, rect: Rect, kawarp: Option<&KawarpBa
     let preset = ui.preset();
     let tokens = ui.tokens();
     let bg = &preset.background;
+    let mode = match preset.app.page_bg {
+        PageBg::Same => bg.mode,
+        PageBg::Static => BgMode::CoverStatic,
+        PageBg::Accent => BgMode::AccentGradient,
+        PageBg::Solid => BgMode::Solid,
+    };
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, tokens.bg);
 
-    match (bg.mode, kawarp) {
+    match (mode, kawarp) {
         (BgMode::Kawarp | BgMode::CoverStatic | BgMode::CoverFullbleed, Some(k)) => {
-            let animated = bg.mode == BgMode::Kawarp;
+            let animated = mode == BgMode::Kawarp;
             k.paint(
                 painter,
                 rect,
