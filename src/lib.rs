@@ -62,6 +62,12 @@ pub mod prelude {
         time_toggle, tip_if_elided,
     };
 
+    // Components: charts
+    pub use crate::components::charts::{
+        BarChart, ChartResponse, DonutChart, LineChart, Series, SeriesKind, Sparkline, StatCard,
+        chart_color, chart_legend, compact_number, nice_scale, paint_sparkline,
+    };
+
     // Components: feedback
     pub use crate::components::feedback::{
         Alert, AlertResponse, Badge, BadgeVariant, EmptyState, Intent, ProgressBar, Spinner,

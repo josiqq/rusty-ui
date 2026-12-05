@@ -187,6 +187,18 @@ pub mod lucide {
         log_in => "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-4M10 17l5 -5l-5 -5M15 12H3";
         /// Keyboard.
         keyboard => "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2zM5.5 8h1M9.5 8h1M13.5 8h1M17.5 8h1M7.5 12h1M11.5 12h1M15.5 12h1M7 16h10";
+        /// Rising trend arrow.
+        trending_up => "M22 7l-8.5 8.5l-5 -5L2 17M16 7h6v6";
+        /// Falling trend arrow.
+        trending_down => "M22 17l-8.5 -8.5l-5 5L2 7M16 17h6v-6";
+        /// Clock face.
+        clock => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 6v6l4 2";
+        /// Line chart on axes.
+        chart_line => "M3 3v16a2 2 0 0 0 2 2h16M19 9l-5 5l-4 -4l-3 3";
+        /// Horizontal bar chart on axes.
+        chart_bar => "M3 3v16a2 2 0 0 0 2 2h16M7 16h8M7 11h12M7 6h3";
+        /// Pie chart.
+        chart_pie => "M21 12c.552 0 1.005 -.449 .95 -.998a10 10 0 0 0 -8.953 -8.951c-.55 -.055 -.998 .398 -.998 .95v8a1 1 0 0 0 1 1zM21.21 15.89A10 10 0 1 1 8 2.83";
     }
 }
 

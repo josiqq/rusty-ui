@@ -2,10 +2,11 @@
 
 //! Admin Dashboard (`admin_dashboard.rs`).
 //!
-//! A store back office built only from `rusty-ui` components plus a few painter-drawn charts:
+//! A store back office built only from `rusty-ui` components:
 //! - Sidebar navigation, a top bar with search, a notifications dropdown, and a user menu
-//! - Dashboard: KPI cards with sparklines and trend badges, a revenue area chart with hover
-//!   readout, recent sales, a traffic-source breakdown, and the latest orders
+//! - Dashboard: `StatCard` KPIs with sparklines, a revenue/orders `LineChart` with a dashed
+//!   comparison, a traffic `DonutChart`, a stacked `BarChart`, recent sales, and the latest
+//!   orders. The date range menu rescales every figure, and the charts glide to the new values.
 //! - Orders: status tabs, search, a sortable paginated table, and an order detail sheet
 //! - Customers: a sortable table with avatars and spend badges
 //! - Settings: store profile form, currency radio group, and notification switches
@@ -17,10 +18,8 @@ use egui::*;
 use rusty_ui::prelude::*;
 // Explicit imports win over the `egui::*` glob for names both crates export.
 use rusty_ui::prelude::{Button, ProgressBar};
-use rusty_ui::theme::animations::{self, arrive};
-use rusty_ui::theme::colors::with_alpha;
+use rusty_ui::theme::animations::arrive;
 use rusty_ui::theme::typography;
-use rusty_ui::utils::icons::icon_at;
 
 // ------------------------------------------------------------------ Data
 
@@ -100,6 +99,17 @@ const PRODUCTS: [&str; 8] = [
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const REVENUE: [f32; 12] = [18.2, 21.4, 19.8, 24.6, 27.9, 26.1, 31.5, 34.2, 32.8, 38.4, 41.9, 45.2];
 const LAST_YEAR: [f32; 12] = [14.1, 15.8, 16.9, 17.2, 19.5, 21.0, 22.4, 23.9, 24.1, 27.6, 29.8, 33.0];
+const ORDERS_MONTHLY: [f32; 12] = [182.0, 205.0, 197.0, 238.0, 261.0, 249.0, 296.0, 318.0, 301.0, 352.0, 377.0, 410.0];
+const ORDERS_LAST_YEAR: [f32; 12] = [151.0, 160.0, 171.0, 168.0, 189.0, 204.0, 211.0, 226.0, 229.0, 258.0, 270.0, 301.0];
+const ORDER_TREND: [f32; 8] = [3.0, 4.0, 3.5, 5.0, 4.8, 6.0, 6.4, 7.1];
+const SIGNUP_TREND: [f32; 8] = [2.0, 2.4, 2.1, 3.0, 3.6, 3.2, 4.1, 4.4];
+const REFUND_TREND: [f32; 8] = [3.2, 3.0, 2.9, 2.6, 2.4, 2.2, 2.0, 1.8];
+const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_ONLINE: [f32; 7] = [142.0, 128.0, 151.0, 163.0, 188.0, 214.0, 176.0];
+const WEEKDAY_STORE: [f32; 7] = [64.0, 58.0, 61.0, 72.0, 96.0, 131.0, 88.0];
+const TRAFFIC: [(&str, f32); 5] = [("Organic search", 3_650.0), ("Social", 2_350.0), ("Email", 1_560.0), ("Referrals", 780.0), ("Paid ads", 350.0)];
+/// How much each date range ("Last 7 days" … "This year") scales the 30-day figures.
+const RANGE_SCALE: [f32; 4] = [0.26, 1.0, 2.85, 11.4];
 
 fn make_orders() -> Vec<Order> {
     let statuses = [Status::Paid, Status::Paid, Status::Pending, Status::Paid, Status::Refunded, Status::Paid, Status::Failed, Status::Pending];
@@ -174,6 +184,7 @@ struct AdminApp {
     // Dashboard
     range: usize,
     dash_tab: usize,
+    revenue_metric: usize,
     exporting_until: f64,
 
     // Orders
@@ -219,6 +230,7 @@ impl AdminApp {
             unread: 3,
             range: 1,
             dash_tab: 0,
+            revenue_metric: 0,
             exporting_until: 0.0,
             order_filter: 0,
             order_sort: None,
@@ -384,11 +396,6 @@ impl DesktopApp for AdminApp {
 impl AdminApp {
     fn dashboard(&mut self, ui: &mut Ui, r: &mut Reveal) {
         let now = ui.ctx().input(|i| i.time);
-        // Charts draw themselves in over the first moments after the page opens.
-        let grow = animations::ease_out(((now - self.page_since) / 0.9).clamp(0.0, 1.0) as f32);
-        if grow < 1.0 {
-            ui.ctx().request_repaint();
-        }
 
         r.next(ui, |ui| {
             ui.horizontal(|ui| {
@@ -439,26 +446,29 @@ impl AdminApp {
             return;
         }
 
-        // KPI cards
+        // The date range scales every figure, so switching it morphs the charts in place.
+        let k = RANGE_SCALE[self.range];
         let paid: f32 = self.orders.iter().filter(|o| o.status == Status::Paid).map(|o| o.amount).sum();
-        let kpis = [
-            ("Total revenue", money(45_231.89 + paid), "+20.1%", true, Icon::from(icon::DOWNLOAD), REVENUE.to_vec()),
-            ("Orders", format!("{}", 2_350 + self.orders.len()), "+12.4%", true, Icon::from(icon::LIST_CHECKS), vec![3.0, 4.0, 3.5, 5.0, 4.8, 6.0, 6.4, 7.1]),
-            ("New customers", "+573".to_string(), "+8.2%", true, Icon::from(icon::USERS), vec![2.0, 2.4, 2.1, 3.0, 3.6, 3.2, 4.1, 4.4]),
-            ("Refund rate", "1.8%".to_string(), "-0.4%", false, lucide::undo(), vec![3.2, 3.0, 2.9, 2.6, 2.4, 2.2, 2.0, 1.8]),
-        ];
+        let revenue = money((45_231.89 + paid) * k);
+        let orders = format!("{:.0}", (2_350 + self.orders.len()) as f32 * k);
+        let customers = format!("+{:.0}", 573.0 * k);
         let w = ui.available_width();
         let cols = if w > 1000.0 { 4 } else if w > 520.0 { 2 } else { 1 };
         let gap = 14.0;
         let card_w = (w - gap * (cols as f32 - 1.0)) / cols as f32;
+        let kpis = [
+            StatCard::new("Total revenue", &revenue).icon(icon::DOWNLOAD).delta("+20.1%").sparkline(&REVENUE),
+            StatCard::new("Orders", &orders).icon(icon::LIST_CHECKS).delta("+12.4%").sparkline(&ORDER_TREND),
+            StatCard::new("New customers", &customers).icon(icon::USERS).delta("+8.2%").sparkline(&SIGNUP_TREND),
+            StatCard::new("Refund rate", "1.8%").icon(lucide::undo()).delta("-0.4%").lower_is_better().sparkline(&REFUND_TREND),
+        ];
         let kpi_reveal = Reveal::new(ui, ("kpis", self.page_since.to_bits()));
-        for row in kpis.chunks(cols) {
+        let mut kpis = kpis.into_iter().enumerate().peekable();
+        while kpis.peek().is_some() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                for (i, (title, value, delta, good_up, ic, spark)) in row.iter().enumerate() {
-                    kpi_reveal.at(ui, i, |ui| {
-                        stat_card(ui, card_w, title, value, delta, *good_up, ic.clone(), spark, grow);
-                    });
+                for (i, card) in kpis.by_ref().take(cols) {
+                    kpi_reveal.at(ui, i, |ui| card.caption("vs last period").width(card_w).show(ui));
                 }
             });
             ui.add_space(gap);
@@ -475,15 +485,34 @@ impl AdminApp {
                 ui.spacing_mut().item_spacing = vec2(gap, gap);
                 panel(ui, chart_w, panel_h, |ui| {
                     ui.horizontal(|ui| {
-                        section_title(ui, "Revenue", "Monthly, in thousands of dollars.");
+                        let (title, sub) = if self.revenue_metric == 0 {
+                            ("Revenue", "Monthly, in thousands of dollars.")
+                        } else {
+                            ("Orders", "Orders placed per month.")
+                        };
+                        ui.vertical(|ui| section_title(ui, title, sub));
                         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                            legend(ui, "Last year", ui.tokens().text_faint);
-                            legend(ui, "This year", ui.tokens().accent);
+                            SegmentedControl::new(&mut self.revenue_metric, &[(0, "Revenue"), (1, "Orders")])
+                                .width(176.0)
+                                .height(32.0)
+                                .show(ui);
                         });
                     });
                     ui.add_space(12.0);
-                    let h = ui.available_height();
-                    area_chart(ui, &REVENUE, &LAST_YEAR, &MONTHS, h, grow);
+                    let scaled = |v: &[f32; 12], m: f32| v.map(|x| x * k * m);
+                    let (this, last) = if self.revenue_metric == 0 {
+                        (scaled(&REVENUE, 1.0), scaled(&LAST_YEAR, 1.0))
+                    } else {
+                        (scaled(&ORDERS_MONTHLY, 1.0), scaled(&ORDERS_LAST_YEAR, 1.0))
+                    };
+                    let money_axis = self.revenue_metric == 0;
+                    LineChart::new("revenue", &MONTHS)
+                        .series(Series::new("This year", &this).area())
+                        .series(Series::new("Last year", &last).dashed())
+                        .height(ui.available_height())
+                        .y_format(move |v| if money_axis { format!("${}k", compact_number(v)) } else { compact_number(v) })
+                        .value_format(move |v| if money_axis { format!("${v:.1}k") } else { format!("{v:.0}") })
+                        .show(ui);
                 });
                 panel(ui, side_w, panel_h, |ui| {
                     section_title(ui, "Recent sales", "You made 265 sales this month.");
@@ -510,67 +539,73 @@ impl AdminApp {
         });
         ui.add_space(gap);
 
-        // Traffic + latest orders
+        // Traffic sources + orders by weekday
         r.next(ui, |ui| {
             let layout = if wide { Layout::left_to_right(Align::Min) } else { Layout::top_down(Align::Min) };
             ui.with_layout(layout, |ui| {
                 ui.spacing_mut().item_spacing = vec2(gap, gap);
-                panel(ui, if wide { side_w } else { w }, 380.0, |ui| {
+                panel(ui, side_w, 330.0, |ui| {
                     section_title(ui, "Traffic sources", "Sessions in the selected range.");
-                    ui.add_space(12.0);
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for (label, share, intent) in [
-                        ("Organic search", 0.42, Intent::Accent),
-                        ("Social", 0.27, Intent::Info),
-                        ("Email", 0.18, Intent::Success),
-                        ("Referrals", 0.09, Intent::Warning),
-                        ("Paid ads", 0.04, Intent::Destructive),
-                    ] {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(label).font(typography::regular(13.0)).color(ui.tokens().text));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.label(RichText::new(format!("{:.0}%", share * 100.0)).font(typography::semibold(13.0)).color(ui.tokens().text_dim));
-                            });
-                        });
-                        ProgressBar::new(share * grow).intent(intent).height(6.0).show(ui);
-                        ui.add_space(12.0);
-                    }
+                    ui.add_space(16.0);
+                    let traffic: Vec<(&str, f32)> = TRAFFIC.iter().map(|(l, v)| (*l, v * k)).collect();
+                    let total = compact_number(traffic.iter().map(|t| t.1).sum());
+                    DonutChart::new("traffic", &traffic).size(176.0).center(&total, "Sessions").show(ui);
                 });
-                panel(ui, if wide { chart_w } else { w }, 380.0, |ui| {
-                    ui.horizontal(|ui| {
-                        section_title(ui, "Latest orders", "");
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if Button::new("View all").link().small().trailing_icon(icon::CHEVRON_RIGHT).show(ui).clicked() {
-                                self.page = Page::Orders;
-                                self.page_since = now;
-                            }
-                        });
-                    });
-                    ui.add_space(8.0);
-                    let cols = [
-                        Column::new("Order").fixed(90.0),
-                        Column::new("Customer").fill(1.3),
-                        Column::new("Status").fixed(110.0),
-                        Column::new("Amount").fixed(110.0).numeric(true),
-                    ];
-                    let orders = &self.orders;
-                    let out = DataTable::new("latest", &cols, 5).row_height(44.0).show(ui, |ui, row, col| {
-                        let o = &orders[row];
-                        match col {
-                            0 => { cell_text(ui, &o.id, true); }
-                            1 => { cell_text(ui, CUSTOMERS[o.customer].0, false); }
-                            2 => { Badge::new(o.status.label()).intent(o.status.intent()).variant(BadgeVariant::Soft).show(ui); }
-                            _ => { cell_text(ui, &money(o.amount), true); }
-                        }
-                    });
-                    if let Some(row) = out.clicked_row {
-                        self.open_order = Some(row);
-                        self.sheet_open = true;
-                    }
+                panel(ui, chart_w, 330.0, |ui| {
+                    section_title(ui, "Orders by weekday", "Online and in-store, in the selected range.");
+                    ui.add_space(12.0);
+                    let online = WEEKDAY_ONLINE.map(|v| (v * k).round());
+                    let store = WEEKDAY_STORE.map(|v| (v * k).round());
+                    BarChart::new("weekday", &WEEKDAYS)
+                        .series(Series::new("Online", &online))
+                        .series(Series::new("In store", &store))
+                        .stacked()
+                        .height(ui.available_height())
+                        .show(ui);
                 });
             });
         });
+        ui.add_space(gap);
+
+        // Latest orders
+        r.next(ui, |ui| {
+            panel(ui, w, 380.0, |ui| {
+                ui.horizontal(|ui| {
+                    section_title(ui, "Latest orders", "");
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if Button::new("View all").link().small().trailing_icon(icon::CHEVRON_RIGHT).show(ui).clicked() {
+                            self.page = Page::Orders;
+                            self.page_since = now;
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                let cols = [
+                    Column::new("Order").fixed(90.0),
+                    Column::new("Customer").fill(1.3),
+                    Column::new("Product").fill(1.3),
+                    Column::new("Status").fixed(110.0),
+                    Column::new("Amount").fixed(110.0).numeric(true),
+                ];
+                let orders = &self.orders;
+                let out = DataTable::new("latest", &cols, 5).row_height(44.0).show(ui, |ui, row, col| {
+                    let o = &orders[row];
+                    match col {
+                        0 => { cell_text(ui, &o.id, true); }
+                        1 => { cell_text(ui, CUSTOMERS[o.customer].0, false); }
+                        2 => { cell_text(ui, o.product, false); }
+                        3 => { Badge::new(o.status.label()).intent(o.status.intent()).variant(BadgeVariant::Soft).show(ui); }
+                        _ => { cell_text(ui, &money(o.amount), true); }
+                    }
+                });
+                if let Some(row) = out.clicked_row {
+                    self.open_order = Some(row);
+                    self.sheet_open = true;
+                }
+            });
+        });
     }
+
 
     fn orders_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
         r.next(ui, |ui| page_title(ui, "Orders", "Every order in the store. Click a row for details."));
@@ -854,150 +889,6 @@ fn panel(ui: &mut Ui, w: f32, h: f32, add: impl FnOnce(&mut Ui)) {
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect.shrink(20.0)).layout(Layout::top_down(Align::Min)));
     child.set_clip_rect(rect.intersect(ui.clip_rect()));
     add(&mut child);
-}
-
-/// KPI card: label, big value, trend badge, and a sparkline.
-#[allow(clippy::too_many_arguments)]
-fn stat_card(ui: &mut Ui, w: f32, title: &str, value: &str, delta: &str, good_up: bool, ic: Icon, spark: &[f32], grow: f32) {
-    panel(ui, w, 142.0, |ui| {
-        let t = ui.tokens();
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(title).font(typography::semibold(13.0)).color(t.text_dim));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                icon_at(ui, r.center(), ic, 16.0, t.text_faint);
-            });
-        });
-        let up = delta.starts_with('+');
-        let good = up == good_up;
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(value).font(typography::bold(26.0)).color(t.text));
-            // Only when the value leaves room for it.
-            if ui.available_width() >= 64.0 {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let w = ui.available_width().min(84.0);
-                    let (r, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
-                    let color = if good { Intent::Success.color(ui) } else { Intent::Destructive.color(ui) };
-                    sparkline(ui, r, spark, color, grow);
-                });
-            }
-        });
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            Badge::new(delta)
-                .intent(if good { Intent::Success } else { Intent::Destructive })
-                .icon(if up { lucide::arrow_up() } else { lucide::arrow_down() })
-                .variant(BadgeVariant::Soft)
-                .show(ui);
-            ui.label(RichText::new("vs last period").font(typography::regular(12.0)).color(t.text_faint));
-        });
-    });
-}
-
-fn legend(ui: &mut Ui, label: &str, color: Color32) {
-    ui.label(RichText::new(label).font(typography::regular(12.0)).color(ui.tokens().text_dim));
-    let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-    ui.painter().circle_filled(r.center(), 4.0, color);
-}
-
-fn chart_points(rect: Rect, values: &[f32], lo: f32, hi: f32) -> Vec<Pos2> {
-    let n = values.len().max(2) - 1;
-    values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let x = rect.left() + rect.width() * i as f32 / n as f32;
-            let y = rect.bottom() - rect.height() * ((v - lo) / (hi - lo).max(1e-3));
-            pos2(x, y)
-        })
-        .collect()
-}
-
-/// Draws the first `grow` fraction (`0..=1`) of a polyline, so charts can sweep in.
-fn partial(points: &[Pos2], grow: f32) -> Vec<Pos2> {
-    if points.len() < 2 || grow >= 1.0 {
-        return points.to_vec();
-    }
-    let f = grow.max(0.0) * (points.len() - 1) as f32;
-    let whole = f.floor() as usize;
-    let mut out = points[..=whole].to_vec();
-    if whole + 1 < points.len() {
-        out.push(points[whole].lerp(points[whole + 1], f - whole as f32));
-    }
-    out
-}
-
-fn sparkline(ui: &Ui, rect: Rect, values: &[f32], color: Color32, grow: f32) {
-    let lo = values.iter().copied().fold(f32::MAX, f32::min);
-    let hi = values.iter().copied().fold(f32::MIN, f32::max);
-    let pts = partial(&chart_points(rect.shrink2(vec2(0.0, 3.0)), values, lo, hi), grow);
-    ui.painter().add(Shape::line(pts, Stroke::new(2.0, color)));
-}
-
-/// Area chart for `values` over `prev` (dashed comparison), with gridlines, axis labels, and
-/// a hover readout for the month under the pointer.
-fn area_chart(ui: &mut Ui, values: &[f32], prev: &[f32], labels: &[&str], h: f32, grow: f32) {
-    let t = ui.tokens();
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h.max(120.0)), Sense::hover());
-    let plot = Rect::from_min_max(pos2(rect.left() + 40.0, rect.top() + 6.0), pos2(rect.right() - 6.0, rect.bottom() - 26.0));
-    let (lo, hi) = (0.0, 50.0);
-
-    // Gridlines and y-axis labels
-    for k in 0..=5 {
-        let v = lo + (hi - lo) * k as f32 / 5.0;
-        let y = plot.bottom() - plot.height() * k as f32 / 5.0;
-        ui.painter().hline(plot.x_range(), y, Stroke::new(1.0, t.glass_panel(if k == 0 { 0.14 } else { 0.06 })));
-        ui.painter().text(pos2(plot.left() - 10.0, y), Align2::RIGHT_CENTER, format!("${v:.0}k"), typography::regular(11.0), t.text_faint);
-    }
-    for (i, l) in labels.iter().enumerate() {
-        let x = plot.left() + plot.width() * i as f32 / (labels.len() - 1) as f32;
-        ui.painter().text(pos2(x, plot.bottom() + 8.0), Align2::CENTER_TOP, *l, typography::regular(11.0), t.text_faint);
-    }
-
-    // Last year (dashed)
-    let prev_pts = partial(&chart_points(plot, prev, lo, hi), grow);
-    for seg in prev_pts.windows(2) {
-        ui.painter().add(Shape::dashed_line(seg, Stroke::new(1.5, t.text_faint), 5.0, 4.0));
-    }
-
-    // This year: gradient area + line
-    let pts = partial(&chart_points(plot, values, lo, hi), grow);
-    let accent = t.accent;
-    let mut mesh = Mesh::default();
-    for p in &pts {
-        let k = 1.0 - (p.y - plot.top()) / plot.height();
-        mesh.colored_vertex(*p, with_alpha(accent, 0.10 + 0.22 * k));
-        mesh.colored_vertex(pos2(p.x, plot.bottom()), with_alpha(accent, 0.0));
-    }
-    for i in 0..pts.len().saturating_sub(1) as u32 {
-        let b = i * 2;
-        mesh.add_triangle(b, b + 1, b + 2);
-        mesh.add_triangle(b + 1, b + 3, b + 2);
-    }
-    ui.painter().add(Shape::mesh(mesh));
-    ui.painter().add(Shape::line(pts.clone(), Stroke::new(2.5, accent)));
-
-    // Hover readout
-    if let Some(p) = resp.hover_pos().filter(|p| plot.expand2(vec2(0.0, 20.0)).contains(*p)) {
-        let n = values.len() - 1;
-        let i = (((p.x - plot.left()) / plot.width()) * n as f32).round().clamp(0.0, n as f32) as usize;
-        let full = chart_points(plot, values, lo, hi);
-        let at = full[i];
-        ui.painter().vline(at.x, plot.y_range(), Stroke::new(1.0, t.glass(0.25)));
-        ui.painter().circle_filled(at, 5.0, accent);
-        ui.painter().circle_stroke(at, 5.0, Stroke::new(2.0, t.bg));
-        let text = format!("{}  ${:.1}k  (last year ${:.1}k)", labels[i], values[i], prev[i]);
-        let g = ui.painter().layout_no_wrap(text, typography::semibold(12.0), t.text);
-        let mut tip = Rect::from_min_size(at + vec2(12.0, -38.0), g.size() + vec2(16.0, 10.0));
-        if tip.right() > rect.right() {
-            tip = tip.translate(vec2(-tip.width() - 24.0, 0.0));
-        }
-        ui.painter().rect_filled(tip, 8.0, t.menu_fill_solid);
-        ui.painter().rect_stroke(tip, 8.0, Stroke::new(1.0, t.glass(0.12)), StrokeKind::Inside);
-        ui.painter().galley(tip.min + vec2(8.0, 5.0), g, t.text);
-        ui.ctx().request_repaint();
-    }
 }
 
 // ------------------------------------------------------------------ Main Entry Point

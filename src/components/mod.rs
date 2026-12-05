@@ -6,6 +6,7 @@
 pub mod badges;
 pub mod buttons;
 pub mod cards;
+pub mod charts;
 pub mod dialogs;
 pub mod disclosure;
 pub mod feedback;
@@ -75,6 +76,10 @@ pub use disclosure::{
 pub use forms::{Field, RadioGroup};
 pub use overlays::{Popover, Sheet, SheetSide};
 pub use table::{Column, ColumnWidth, DataTable, TableResponse, TableSort, cell_text};
+pub use charts::{
+    BarChart, ChartResponse, DonutChart, LineChart, Series, SeriesKind, Sparkline, StatCard,
+    chart_color, chart_legend, compact_number, nice_scale, paint_sparkline,
+};
 pub use feedback::{
     Alert, AlertResponse, Badge, BadgeVariant, EmptyState, Intent, ProgressBar, Spinner,
     paint_spinner, separator, separator_label,

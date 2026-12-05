@@ -112,3 +112,76 @@ fn shadcn_style_components_render_in_every_preset() {
         let _ = make();
     }
 }
+
+#[test]
+fn charts_render_in_every_preset_and_survive_odd_data() {
+    let ctx = egui::Context::default();
+    rusty_ui::install(&ctx);
+    let labels = ["Jan", "Feb", "Mar", "Apr"];
+    let presets: Vec<String> = rusty_ui::theme::presets::builtin().iter().map(|p| p.id.clone()).collect();
+    let mut now = 0.0;
+    for id in &presets {
+        ctx.set_preset(id);
+        for mode in [Appearance::Dark, Appearance::Light] {
+            ctx.update_theme(|t| t.appearance = mode);
+            // Several frames, with the pointer over the plots, so entrance, glide and hover all run.
+            for frame in 0..4 {
+                let input = egui::RawInput {
+                    time: Some({
+                        now += 0.4;
+                        now
+                    }),
+                    events: vec![egui::Event::PointerMoved(egui::pos2(220.0, 120.0))],
+                    ..Default::default()
+                };
+                let k = 1.0 + frame as f32;
+                let a = [3.0 * k, 5.0, 4.0, 8.0];
+                let b = [-2.0, 1.0, 0.0, 6.0 * k];
+                ctx.run_ui(input, |ui| {
+                    LineChart::new("line", &labels)
+                        .series(Series::new("A", &a).area())
+                        .series(Series::new("B", &b).dashed())
+                        .points(true)
+                        .y_format(|v| format!("${v}k"))
+                        .show(ui);
+                    BarChart::new("bars", &labels).series(Series::new("A", &a)).series(Series::new("B", &b)).stacked().show(ui);
+                    BarChart::new("grouped", &labels).series(Series::new("A", &a)).series(Series::new("B", &b)).show(ui);
+                    DonutChart::new("donut", &[("x", 1.0), ("y", 2.0), ("z", 0.0)]).center("3", "Total").show(ui);
+                    DonutChart::new("pie", &[("x", 1.0)]).thickness(1.0).legend(false).show(ui);
+                    Sparkline::new(&a).area().show(ui);
+                    StatCard::new("Revenue", "$1,234").delta("-4%").lower_is_better().sparkline(&a).caption("vs last week").show(ui);
+                    // Degenerate input must not panic.
+                    LineChart::new("empty", &[]).show(ui);
+                    LineChart::new("one", &labels[..1]).series(Series::new("A", &[f32::NAN])).show(ui);
+                    BarChart::new("flat", &labels).series(Series::new("Z", &[0.0; 4])).show(ui);
+                    DonutChart::new("none", &[]).show(ui);
+                    Sparkline::new(&[]).show(ui);
+                })
+                .textures_delta
+                .clear();
+            }
+        }
+    }
+}
+
+#[test]
+fn chart_palette_starts_at_the_accent_and_avoids_its_hue() {
+    let ctx = egui::Context::default();
+    rusty_ui::install(&ctx);
+    ctx.update_theme(|t| t.appearance = Appearance::Dark);
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        assert_eq!(chart_color(ui, 0), ui.tokens().readable_accent());
+        let colors: Vec<_> = (1..7).map(|i| chart_color(ui, i)).collect();
+        assert!(colors.iter().all(|c| *c != chart_color(ui, 0)));
+    })
+    .textures_delta
+    .clear();
+}
+
+#[test]
+fn lucide_icons_all_build() {
+    for (name, make) in lucide::ALL {
+        assert!(!name.is_empty());
+        let _ = make();
+    }
+}

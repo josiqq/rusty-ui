@@ -57,19 +57,21 @@ enum CatalogPage {
     Menus,
     Feedback,
     Data,
+    Charts,
     Cards,
     Lists,
     Overlays,
 }
 
 impl CatalogPage {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Overview,
         Self::Buttons,
         Self::Inputs,
         Self::Menus,
         Self::Feedback,
         Self::Data,
+        Self::Charts,
         Self::Cards,
         Self::Lists,
         Self::Overlays,
@@ -83,6 +85,7 @@ impl CatalogPage {
             Self::Menus => "menus",
             Self::Feedback => "feedback",
             Self::Data => "data",
+            Self::Charts => "charts",
             Self::Cards => "cards",
             Self::Lists => "lists",
             Self::Overlays => "overlays",
@@ -97,6 +100,7 @@ impl CatalogPage {
             Self::Menus => "Menus & Navigation",
             Self::Feedback => "Feedback",
             Self::Data => "Data & Forms",
+            Self::Charts => "Charts",
             Self::Cards => "Cards & Skeletons",
             Self::Lists => "Lists & Drag-and-Drop",
             Self::Overlays => "Overlays & Modals",
@@ -111,6 +115,7 @@ impl CatalogPage {
             Self::Menus => lucide::panel_left(),
             Self::Feedback => lucide::bell(),
             Self::Data => lucide::layout_grid(),
+            Self::Charts => lucide::chart_line(),
             Self::Cards => icon::LIBRARY.into(),
             Self::Lists => icon::LIST_MUSIC.into(),
             Self::Overlays => icon::PICTURE_IN_PICTURE.into(),
@@ -357,6 +362,7 @@ impl DesktopApp for ShowcaseApp {
                 CatalogPage::Menus => self.render_menus_page(ui, r),
                 CatalogPage::Feedback => self.render_feedback_page(ui, r),
                 CatalogPage::Data => self.render_data_page(ui, r),
+                CatalogPage::Charts => self.render_charts_page(ui, r),
                 CatalogPage::Cards => self.render_cards_page(ui, r),
                 CatalogPage::Lists => self.render_lists_page(ui, r),
                 CatalogPage::Overlays => self.render_overlays_page(ui, r),
@@ -1239,6 +1245,11 @@ struct Demos {
     pop_notify: bool,
     notify_email: bool,
     notify_push: bool,
+    chart_seed: u32,
+    chart_smooth: bool,
+    chart_points: bool,
+    bars_stacked: bool,
+    donut_pie: usize,
 }
 
 impl Demos {
@@ -1282,6 +1293,11 @@ impl Demos {
             pop_notify: true,
             notify_email: true,
             notify_push: false,
+            chart_seed: 0,
+            chart_smooth: true,
+            chart_points: false,
+            bars_stacked: false,
+            donut_pie: 0,
         }
     }
 }
@@ -1524,6 +1540,124 @@ impl ShowcaseApp {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     Button::new("GitHub").outline().icon(icon::LINK).show(ui);
                     Button::new("Single sign-on").outline().icon(lucide::log_in()).show(ui);
+                });
+            });
+        }));
+    }
+
+    fn render_charts_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Charts", "Line, area, bar and donut charts, sparklines and KPI cards. Shuffle the data to watch them glide."));
+        let d = &mut self.demo;
+        // Deterministic "random" data, so a shuffle always lands on the same figures.
+        let wave = |seed: u32, i: usize, base: f32, amp: f32| {
+            let x = (i as u32).wrapping_mul(2_654_435_761).wrapping_add(seed.wrapping_mul(40_503)) % 1000;
+            base + i as f32 * amp * 0.18 + (x as f32 / 1000.0 - 0.5) * amp
+        };
+        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        let desktop: Vec<f32> = (0..12).map(|i| wave(d.chart_seed, i, 180.0, 70.0).round()).collect();
+        let mobile: Vec<f32> = (0..12).map(|i| wave(d.chart_seed + 7, i, 110.0, 50.0).round()).collect();
+        let target = [230.0; 12];
+
+        r.next(ui, |ui| {
+            let w = ui.available_width();
+            let cols = if w > 820.0 { 4 } else { 2 };
+            let card_w = (w - 12.0 * (cols as f32 - 1.0)) / cols as f32;
+            let visitors = format!("{:.0}", desktop.iter().chain(&mobile).sum::<f32>());
+            let cards = [
+                StatCard::new("Visitors", &visitors).icon(icon::USERS).delta("+14.2%").sparkline(&desktop),
+                StatCard::new("Conversion", "3.42%").icon(lucide::trending_up()).delta("+0.8%").sparkline(&mobile),
+                StatCard::new("Bounce rate", "41.3%").icon(lucide::undo()).delta("+2.1%").lower_is_better().sparkline(&desktop[6..]),
+                StatCard::new("Avg. session", "4m 12s").icon(lucide::clock()).caption("Last 30 days"),
+            ];
+            let mut cards = cards.into_iter().peekable();
+            while cards.peek().is_some() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    for card in cards.by_ref().take(cols) {
+                        card.width(card_w).show(ui);
+                    }
+                });
+                ui.add_space(12.0);
+            }
+        });
+
+        r.next(ui, |ui| demo_panel(ui, "Line & area", "Hover for a readout. Monotone curves never overshoot the data.", |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if Button::new("Shuffle data").outline().small().icon(icon::SHUFFLE).show(ui).clicked() {
+                    d.chart_seed = d.chart_seed.wrapping_add(1);
+                }
+                ui.add_space(12.0);
+                let dim = ui.tokens().text_dim;
+                for (on, label) in [(&mut d.chart_smooth, "Smooth"), (&mut d.chart_points, "Points")] {
+                    toggle(ui, on, label);
+                    ui.label(RichText::new(label).color(dim));
+                    ui.add_space(8.0);
+                }
+            });
+            ui.add_space(10.0);
+            let mut chart = LineChart::new("showcase-line", &MONTHS)
+                .series(Series::new("Desktop", &desktop).area())
+                .series(Series::new("Mobile", &mobile).area())
+                .series(Series::new("Target", &target).dashed())
+                .points(d.chart_points)
+                .height(280.0);
+            if !d.chart_smooth {
+                chart = chart.straight();
+            }
+            chart.show(ui);
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Bar chart", "Grouped or stacked; bars rise in one after another.", |ui| {
+            SegmentedControl::new(&mut d.bars_stacked, &[(false, "Grouped"), (true, "Stacked")]).width(220.0).height(32.0).show(ui);
+            ui.add_space(10.0);
+            let mut bars = BarChart::new("showcase-bars", &MONTHS[..6])
+                .series(Series::new("Desktop", &desktop[..6]))
+                .series(Series::new("Mobile", &mobile[..6]))
+                .height(260.0);
+            if d.bars_stacked {
+                bars = bars.stacked();
+            }
+            bars.show(ui);
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Donut & sparklines", "Hover a slice. Sparklines fit inside rows and tables.", |ui| {
+            let browsers = [
+                ("Chrome", wave(d.chart_seed, 1, 275.0, 60.0)),
+                ("Safari", wave(d.chart_seed, 2, 200.0, 50.0)),
+                ("Firefox", wave(d.chart_seed, 3, 187.0, 40.0)),
+                ("Edge", wave(d.chart_seed, 4, 173.0, 40.0)),
+                ("Other", wave(d.chart_seed, 5, 90.0, 30.0)),
+            ];
+            let total = compact_number(browsers.iter().map(|b| b.1).sum());
+            let wide = ui.available_width() > 760.0;
+            let layout = if wide { Layout::left_to_right(Align::Min) } else { Layout::top_down(Align::Min) };
+            ui.with_layout(layout, |ui| {
+                let half = if wide { (ui.available_width() - 24.0) / 2.0 } else { ui.available_width() };
+                ui.allocate_ui_with_layout(vec2(half, 220.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(half);
+                    SegmentedControl::new(&mut d.donut_pie, &[(0, "Donut"), (1, "Pie")]).width(160.0).height(30.0).show(ui);
+                    ui.add_space(12.0);
+                    let donut = DonutChart::new("showcase-donut", &browsers).size(170.0);
+                    if d.donut_pie == 0 { donut.center(&total, "Visitors") } else { donut.thickness(1.0) }.show(ui);
+                });
+                ui.add_space(24.0);
+                ui.allocate_ui_with_layout(vec2(half, 220.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(half);
+                    ui.add_space(42.0);
+                    let t = ui.tokens();
+                    for (i, (name, values)) in [("api.acme.dev", &desktop), ("www.acme.dev", &mobile), ("docs.acme.dev", &desktop)].into_iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.set_min_height(44.0);
+                            ui.label(RichText::new(name).font(typography::semibold(13.0)).color(t.text));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let slice: &[f32] = if i == 2 { &values[4..] } else { values };
+                                let last = slice.last().copied().unwrap_or_default();
+                                ui.label(RichText::new(format!("{last:.0} req/s")).font(typography::regular(12.0)).color(t.text_dim));
+                                Sparkline::new(slice).id_salt(("row", i)).color(chart_color(ui, i)).area().size(vec2(120.0, 30.0)).show(ui);
+                            });
+                        });
+                    }
                 });
             });
         }));
