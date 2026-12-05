@@ -185,6 +185,20 @@ cargo run --example desktop_shell
 - **Settings:** `Tabs`, validated `Field`s, `RadioGroup`, `Alert`, and a loading save `Button`.
 - **New Project:** a side `Sheet` with a form and pinned footer actions.
 
+### 4. Admin Dashboard (`examples/admin_dashboard.rs`)
+
+A store back office built only from `rusty-ui` components plus a few painter-drawn charts:
+
+```bash
+cargo run --example admin_dashboard
+```
+
+- **Dashboard:** KPI cards with sparklines and trend `Badge`s, a revenue area chart with a hover readout and last-year comparison, recent sales, traffic sources as `ProgressBar`s, and the latest orders in a `DataTable`.
+- **Orders:** status `Tabs`, search, a sortable and paginated `DataTable`, and an order detail `Sheet` with refund and ship actions.
+- **Customers:** sortable table with `Avatar`s and "Top" badges.
+- **Settings:** validated `Field`s, a currency `RadioGroup`, notification `SwitchRow`s, and a warning `Alert`.
+- **Shell:** sidebar with a pending-orders count, notifications and user `dropdown`s (with a theme submenu), date-range `DropdownMenu`, and a loading "Download report" `Button`.
+
 ---
 
 ## Architectural Layout

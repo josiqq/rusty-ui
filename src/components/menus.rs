@@ -252,25 +252,29 @@ fn rich_row(ui: &mut Ui, spec: RowSpec<'_>) -> Response {
         Mark::None => {}
     }
 
-    ui.painter().text(
-        pos2(text_x, cy),
-        egui::Align2::LEFT_CENTER,
-        spec.label,
-        typography::regular(14.0),
-        text_c,
-    );
-
+    // Trailing content first, so the label can be elided to the space it leaves.
     let right = rect.right() - if m.icon_right { 36.0 } else { 10.0 };
-    match spec.trailing {
+    let trailing_w = match spec.trailing {
         Trailing::Shortcut(keys) => {
-            ui.painter().text(
+            let r = ui.painter().text(
                 pos2(right, cy),
                 egui::Align2::RIGHT_CENTER,
                 keys,
                 typography::regular(12.5),
                 colors::with_alpha(t.text_faint, alpha),
             );
+            r.width() + 16.0
         }
+        Trailing::Chevron => 26.0,
+        Trailing::External | Trailing::None => 0.0,
+    };
+    let label_w = (right - trailing_w - text_x).max(20.0);
+    let label_g = crate::utils::text::galley(ui, spec.label, typography::regular(14.0), text_c, label_w);
+    ui.painter()
+        .galley(pos2(text_x, cy - label_g.size().y / 2.0), label_g, text_c);
+
+    match spec.trailing {
+        Trailing::Shortcut(_) => {}
         Trailing::Chevron => icon_at(ui, pos2(right - 5.0, cy), icon::CHEVRON_RIGHT, 14.0, icon_c),
         Trailing::External => {
             ui.painter().text(

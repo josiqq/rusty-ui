@@ -68,3 +68,7 @@ required-features = ["desktop"]
 name = "desktop_shell"
 required-features = ["desktop"]
 
+
+[[example]]
+name = "admin_dashboard"
+required-features = ["desktop"]
