@@ -3,6 +3,7 @@
 
 use egui::*;
 use rusty_ui::prelude::*;
+use rusty_ui::theme::animations::arrive;
 use rusty_ui::theme::colors::on_fill;
 use rusty_ui::theme::typography;
 use rusty_ui::utils::icons::icon_at;
@@ -45,7 +46,13 @@ impl ShellRects {
 }
 
 /// Rounded surface that hosts a page with comfortable margins and vertical scrolling.
-pub fn content_card<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+/// `scroll_key` gives each page its own scroll position, so a new page opens at the top.
+pub fn content_card<R>(
+    ui: &mut Ui,
+    rect: Rect,
+    scroll_key: impl std::hash::Hash + std::fmt::Debug,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
     let t = ui.tokens();
     ui.painter().rect_filled(rect, 14.0, t.surface_fill);
     ui.painter().rect_stroke(rect, 14.0, Stroke::new(1.0, t.glass(0.06)), StrokeKind::Inside);
@@ -53,7 +60,7 @@ pub fn content_card<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) 
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
         ui.set_clip_rect(inner);
         ScrollArea::vertical()
-            .id_salt("content-scroll")
+            .id_salt(("content-scroll", scroll_key))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 Frame::NONE
@@ -132,4 +139,33 @@ pub fn demo_panel<R>(ui: &mut Ui, title: &str, hint: &str, add: impl FnOnce(&mut
 /// Small dimmed caption placed above a control.
 pub fn caption(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).font(typography::semibold(11.5)).color(ui.tokens().text_faint));
+}
+
+/// ytm-rs style staggered entrance: each block of a page rises and fades in a beat after
+/// the previous one. Built on [`rusty_ui::theme::animations::arrive`]; pair it with
+/// `arrive::page(ctx, changed_at)` so switching pages replays the cascade.
+pub struct Reveal {
+    since: Option<f64>,
+    seq: usize,
+}
+
+impl Reveal {
+    const RISE: f32 = 28.0;
+
+    /// Starts a cascade group; `key` identifies the group (e.g. the page) across frames.
+    pub fn new(ui: &Ui, key: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        Self { since: arrive::group(ui, key), seq: 0 }
+    }
+
+    /// Lays out the next block of the cascade.
+    pub fn next<R>(&mut self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+        let seq = self.seq;
+        self.seq += 1;
+        self.at(ui, seq, add)
+    }
+
+    /// Lays out block `seq` (e.g. a row or card index) of the cascade.
+    pub fn at<R>(&self, ui: &mut Ui, seq: usize, add: impl FnOnce(&mut Ui) -> R) -> R {
+        arrive::item(ui, self.since, seq, Self::RISE, add)
+    }
 }

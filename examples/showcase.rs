@@ -2,20 +2,26 @@
 
 //! Interactive Component Studio & Theme Playground (`showcase.rs`).
 //!
-//! Demonstrates all 6 catalog pages and full runtime theme control:
+//! Demonstrates every catalog page and full runtime theme control:
 //! 1. Overview & Themes
 //! 2. Buttons & Badges
 //! 3. Inputs & Audio Controls
-//! 4. Cards, Carousels & Skeletons
-//! 5. Lists & Drag-and-Drop
-//! 6. Overlays, Menus & Modals
+//! 4. Menus & Navigation (dropdowns, menu bar, tabs, breadcrumb, pagination)
+//! 5. Feedback (alerts, badges, progress, spinners, empty states)
+//! 6. Data & Forms (fields, radio groups, accordion, sortable data table)
+//! 7. Cards, Carousels & Skeletons
+//! 8. Lists & Drag-and-Drop
+//! 9. Overlays & Modals (popover, sheet, dialogs, toasts)
 
 mod common;
 
-use common::{ShellRects, caption, content_card, demo_panel, page_title, sidebar_brand};
+use common::{Reveal, ShellRects, caption, content_card, demo_panel, page_title, sidebar_brand};
 use egui::*;
 use rusty_ui::prelude::Slider as UiSlider;
 use rusty_ui::prelude::*;
+// Explicit imports win over the `egui::*` glob for names both crates export.
+use rusty_ui::prelude::{Button, MenuBar, ProgressBar, Spinner};
+use rusty_ui::theme::animations::arrive;
 use rusty_ui::theme::typography;
 use rusty_ui::utils::text::fold_diacritics;
 
@@ -48,19 +54,35 @@ enum CatalogPage {
     Overview,
     Buttons,
     Inputs,
+    Menus,
+    Feedback,
+    Data,
     Cards,
     Lists,
     Overlays,
 }
 
 impl CatalogPage {
-    const ALL: [Self; 6] = [Self::Overview, Self::Buttons, Self::Inputs, Self::Cards, Self::Lists, Self::Overlays];
+    const ALL: [Self; 9] = [
+        Self::Overview,
+        Self::Buttons,
+        Self::Inputs,
+        Self::Menus,
+        Self::Feedback,
+        Self::Data,
+        Self::Cards,
+        Self::Lists,
+        Self::Overlays,
+    ];
 
     fn key(&self) -> &'static str {
         match self {
             Self::Overview => "overview",
             Self::Buttons => "buttons",
             Self::Inputs => "inputs",
+            Self::Menus => "menus",
+            Self::Feedback => "feedback",
+            Self::Data => "data",
             Self::Cards => "cards",
             Self::Lists => "lists",
             Self::Overlays => "overlays",
@@ -72,6 +94,9 @@ impl CatalogPage {
             Self::Overview => "Overview & Themes",
             Self::Buttons => "Buttons & Badges",
             Self::Inputs => "Inputs & Audio",
+            Self::Menus => "Menus & Navigation",
+            Self::Feedback => "Feedback",
+            Self::Data => "Data & Forms",
             Self::Cards => "Cards & Skeletons",
             Self::Lists => "Lists & Drag-and-Drop",
             Self::Overlays => "Overlays & Modals",
@@ -79,19 +104,23 @@ impl CatalogPage {
     }
 
     fn icon(&self) -> Icon {
-        Icon::glyph(match self {
-            Self::Overview => icon::SPARKLES,
-            Self::Buttons => icon::PLAY,
-            Self::Inputs => icon::SETTINGS,
-            Self::Cards => icon::LIBRARY,
-            Self::Lists => icon::LIST_MUSIC,
-            Self::Overlays => icon::PICTURE_IN_PICTURE,
-        })
+        match self {
+            Self::Overview => icon::SPARKLES.into(),
+            Self::Buttons => icon::PLAY.into(),
+            Self::Inputs => icon::SETTINGS.into(),
+            Self::Menus => lucide::panel_left(),
+            Self::Feedback => lucide::bell(),
+            Self::Data => lucide::layout_grid(),
+            Self::Cards => icon::LIBRARY.into(),
+            Self::Lists => icon::LIST_MUSIC.into(),
+            Self::Overlays => icon::PICTURE_IN_PICTURE.into(),
+        }
     }
 }
 
 struct ShowcaseApp {
     page: CatalogPage,
+    page_since: f64,
     sidebar_state: SidebarState,
     search_query: String,
 
@@ -150,6 +179,9 @@ struct ShowcaseApp {
     shortcut_modal_open: bool,
     last_shortcut: Option<String>,
     toast: Option<ToastState>,
+
+    // Pages 4–6 and new overlays
+    demo: Demos,
 }
 
 impl ShowcaseApp {
@@ -204,6 +236,7 @@ impl ShowcaseApp {
 
         Self {
             page: CatalogPage::Overview,
+            page_since: 0.0,
             sidebar_state: SidebarState::default(),
             search_query: String::new(),
             custom_json_input: "{\n  \"id\": \"custom-neon\",\n  \"name\": \"Custom Neon\",\n  \"accent\": \"#00ffcc\"\n}".to_string(),
@@ -246,6 +279,7 @@ impl ShowcaseApp {
             shortcut_modal_open: false,
             last_shortcut: None,
             toast: None,
+            demo: Demos::new(),
         }
     }
 }
@@ -310,16 +344,23 @@ impl DesktopApp for ShowcaseApp {
             })
             .inner;
         if let Some(idx) = sidebar_resp.clicked {
-            self.page = pages[idx];
+            self.go_to(pages[idx], ctx.input(|i| i.time));
         }
 
-        content_card(ui, shell.content(sidebar_resp.width), |ui| match self.page {
-            CatalogPage::Overview => self.render_overview_page(ui),
-            CatalogPage::Buttons => self.render_buttons_page(ui),
-            CatalogPage::Inputs => self.render_inputs_page(ui),
-            CatalogPage::Cards => self.render_cards_page(ui),
-            CatalogPage::Lists => self.render_lists_page(ui),
-            CatalogPage::Overlays => self.render_overlays_page(ui),
+        arrive::page(&ctx, self.page_since);
+        content_card(ui, shell.content(sidebar_resp.width), self.page.key(), |ui| {
+            let r = &mut Reveal::new(ui, ("page", self.page.key()));
+            match self.page {
+                CatalogPage::Overview => self.render_overview_page(ui, r),
+                CatalogPage::Buttons => self.render_buttons_page(ui, r),
+                CatalogPage::Inputs => self.render_inputs_page(ui, r),
+                CatalogPage::Menus => self.render_menus_page(ui, r),
+                CatalogPage::Feedback => self.render_feedback_page(ui, r),
+                CatalogPage::Data => self.render_data_page(ui, r),
+                CatalogPage::Cards => self.render_cards_page(ui, r),
+                CatalogPage::Lists => self.render_lists_page(ui, r),
+                CatalogPage::Overlays => self.render_overlays_page(ui, r),
+            }
         });
 
         ui.scope_builder(UiBuilder::new().max_rect(shell.bottom), |ui| {
@@ -355,6 +396,14 @@ impl DesktopApp for ShowcaseApp {
 // ------------------------------------------------------------------ Global Overlays
 
 impl ShowcaseApp {
+    /// Switches page and stamps the change so the entrance cascade replays.
+    fn go_to(&mut self, page: CatalogPage, now: f64) {
+        if self.page != page {
+            self.page = page;
+            self.page_since = now;
+        }
+    }
+
     fn command_palette(&mut self, ctx: &Context) {
         let mut items = Vec::new();
         for page in CatalogPage::ALL {
@@ -369,7 +418,7 @@ impl ShowcaseApp {
         if let Some(cmd) = self.palette.show(ctx, &items) {
             if let Some(key) = cmd.strip_prefix("nav:") {
                 if let Some(page) = CatalogPage::ALL.into_iter().find(|p| p.key() == key) {
-                    self.page = page;
+                    self.go_to(page, ctx.input(|i| i.time));
                 }
             } else if cmd == "theme:dark" {
                 ctx.update_theme(|t| t.appearance = Appearance::Dark);
@@ -383,6 +432,43 @@ impl ShowcaseApp {
     }
 
     fn overlays(&mut self, ctx: &Context) {
+        let now = ctx.input(|i| i.time);
+        let d = &mut self.demo;
+        let mut saved = false;
+        Sheet::new("profile-sheet", "Edit profile", &mut d.sheet_open)
+            .description("Make changes to your profile here. Click save when you're done.")
+            .show_with_footer(
+                ctx,
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 14.0;
+                    Field::new("Name").required(true).show(ui, |ui| {
+                        TextField::new(&mut d.name).hint("Ada Lovelace").width(ui.available_width()).show(ui);
+                    });
+                    Field::new("Email").description("We'll never share it.").show(ui, |ui| {
+                        TextField::new(&mut d.email).hint("ada@example.com").width(ui.available_width()).show(ui);
+                    });
+                    separator_label(ui, "Notifications");
+                    SwitchRow::new(&mut d.notify_email, "Email digests").hint(Some("A weekly summary")).show(ui);
+                    SwitchRow::new(&mut d.notify_push, "Push notifications").show(ui);
+                },
+                Some(|ui: &mut Ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if Button::new("Save").show(ui).clicked() {
+                        saved = true;
+                    }
+                    if Button::new("Cancel").ghost().show(ui).clicked() {
+                        saved = false;
+                        ui.ctx().data_mut(|m| m.insert_temp(Id::unique("showcase-sheet-cancel"), true));
+                    }
+                }),
+            );
+        if saved || ctx.data_mut(|m| m.remove_temp::<bool>(Id::unique("showcase-sheet-cancel"))).unwrap_or(false) {
+            self.demo.sheet_open = false;
+            if saved {
+                self.toast = Some(ToastState::new("Profile saved", now));
+            }
+        }
+
         if show_toast(ctx, &mut self.toast) {
             self.toast = None;
         }
@@ -594,25 +680,26 @@ impl ShowcaseApp {
         });
     }
 
-    fn render_overview_page(&mut self, ui: &mut Ui) {
-        page_title(ui, "Overview & Themes", "Switch presets, appearance and accent at runtime. Every component follows along.");
+    fn render_overview_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Overview & Themes", "Switch presets, appearance and accent at runtime. Every component follows along."));
 
-        demo_panel(ui, "Theme controls", "", |ui| self.render_theme_controls(ui));
+        r.next(ui, |ui| demo_panel(ui, "Theme controls", "", |ui| self.render_theme_controls(ui)));
 
-        demo_panel(ui, "Built-in presets", "Click a card to activate that preset globally.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Built-in presets", "Click a card to activate that preset globally.", |ui| {
             let current_id = ui.ctx().preset().id.clone();
+            let cards = Reveal::new(ui, "preset-cards");
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
-                for preset in rusty_ui::theme::presets::builtin() {
-                    let resp = GalleryCard::new(preset).width(176.0).selected(preset.id == current_id).show(ui);
+                for (i, preset) in rusty_ui::theme::presets::builtin().iter().enumerate() {
+                    let resp = cards.at(ui, i, |ui| GalleryCard::new(preset).width(176.0).selected(preset.id == current_id).show(ui));
                     if resp.clicked() {
                         ui.ctx().set_preset(&preset.id);
                     }
                 }
             });
-        });
+        }));
 
-        demo_panel(ui, "Kawarp backdrop", "Domain-warped, blurred artwork rendered on the GPU.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Kawarp backdrop", "Domain-warped, blurred artwork rendered on the GPU.", |ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 180.0), Sense::hover());
             let params = KawarpParams {
                 time: ui.ctx().input(|i| i.time) as f32,
@@ -622,9 +709,9 @@ impl ShowcaseApp {
             };
             self.kawarp_bg.paint(ui.painter(), rect, params);
             ui.ctx().request_repaint();
-        });
+        }));
 
-        demo_panel(ui, "Tokens & WCAG contrast", "Contrast ratio of each token against the page background.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Tokens & WCAG contrast", "Contrast ratio of each token against the page background.", |ui| {
             let tokens = ui.tokens();
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
@@ -646,14 +733,55 @@ impl ShowcaseApp {
                     ui.painter().text(r.left_bottom() + vec2(10.0, -10.0), Align2::LEFT_BOTTOM, format!("{contrast:.1}:1"), typography::regular(11.5), text_col);
                 }
             });
-        });
+        }));
     }
 
-    fn render_buttons_page(&mut self, ui: &mut Ui) {
-        page_title(ui, "Buttons & Badges", "Pills, icon buttons, chips and small status elements.");
+    fn render_buttons_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Buttons & Badges", "Pills, icon buttons, chips and small status elements."));
         let now = ui.ctx().input(|i| i.time);
 
-        demo_panel(ui, "Pill buttons", "Default, primary and hold-to-confirm.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Buttons", "Six variants, three sizes, icons, loading and disabled states.", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                for (label, v) in [
+                    ("Default", ButtonVariant::Default),
+                    ("Secondary", ButtonVariant::Secondary),
+                    ("Outline", ButtonVariant::Outline),
+                    ("Ghost", ButtonVariant::Ghost),
+                    ("Destructive", ButtonVariant::Destructive),
+                    ("Link", ButtonVariant::Link),
+                ] {
+                    if Button::new(label).variant(v).show(ui).clicked() {
+                        self.toast = Some(ToastState::new(format!("{label} button"), now));
+                    }
+                }
+            });
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                Button::new("Small").small().secondary().show(ui);
+                Button::new("Medium").secondary().show(ui);
+                Button::new("Large").large().secondary().show(ui);
+                ui.add_space(12.0);
+                Button::new("New file").icon(lucide::file_plus()).show(ui);
+                Button::new("Share").outline().icon(lucide::share()).show(ui);
+                Button::icon_only(lucide::pencil(), "Edit").outline().show(ui);
+                Button::icon_only(icon::TRASH_2, "Delete").show(ui);
+                ui.add_space(12.0);
+                let saving = now < self.demo.save_until;
+                if Button::new(if saving { "Saving…" } else { "Save changes" })
+                    .icon(lucide::save())
+                    .loading(saving)
+                    .show(ui)
+                    .clicked()
+                {
+                    self.demo.save_until = now + 2.0;
+                }
+                Button::new("Disabled").disabled(true).show(ui);
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Pill buttons", "Default, primary and hold-to-confirm.", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 if Pill::new("Default Pill").show(ui).clicked() {
@@ -670,9 +798,9 @@ impl ShowcaseApp {
                     ui.label(RichText::new("✔ Confirmed").color(ui.tokens().accent));
                 }
             });
-        });
+        }));
 
-        demo_panel(ui, "Icon buttons & play/pause morph", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Icon buttons & play/pause morph", "", |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
                 let turn_angle = if self.icon_turned { [1.0, 0.0] } else { [0.0, 1.0] };
@@ -691,9 +819,9 @@ impl ShowcaseApp {
                 }
                 checkbox(ui, &mut self.play_pause_buffering, "Simulate buffering");
             });
-        });
+        }));
 
-        demo_panel(ui, "Chips", "All five styles, plus a segmented group.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Chips", "All five styles, plus a segmented group.", |ui| {
             let styles = [
                 ("Filled", ChipStyle::Filled),
                 ("Tonal", ChipStyle::Tonal),
@@ -719,9 +847,24 @@ impl ShowcaseApp {
                     }
                 }
             });
-        });
+        }));
 
-        demo_panel(ui, "Badges, avatars & equalizers", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Badges", "Solid, soft and outline, in every intent.", |ui| {
+            for variant in [BadgeVariant::Solid, BadgeVariant::Soft, BadgeVariant::Outline] {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    Badge::new("Neutral").neutral().variant(variant).show(ui);
+                    Badge::new("Accent").variant(variant).show(ui);
+                    Badge::new("Info").intent(Intent::Info).variant(variant).show(ui);
+                    Badge::new("Paid").intent(Intent::Success).icon(icon::CHECK).variant(variant).show(ui);
+                    Badge::new("Pending").intent(Intent::Warning).variant(variant).show(ui);
+                    Badge::new("Failed").intent(Intent::Destructive).variant(variant).show(ui);
+                });
+                ui.add_space(6.0);
+            }
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Badges, avatars & equalizers", "", |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 22.0;
                 let (r, _) = ui.allocate_exact_size(vec2(16.0, 36.0), Sense::hover());
@@ -735,24 +878,24 @@ impl ShowcaseApp {
                 PlayingEqualizer::new(self.play_pause_state).size(vec2(24.0, 20.0)).show(ui);
                 SpinningDisc::new().radius(20.0).playing(self.play_pause_state).show(ui);
             });
-        });
+        }));
     }
 
-    fn render_inputs_page(&mut self, ui: &mut Ui) {
-        page_title(ui, "Inputs & Audio Controls", "Text entry, toggles, selectors, sliders and a graphic EQ.");
+    fn render_inputs_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Inputs & Audio Controls", "Text entry, toggles, selectors, sliders and a graphic EQ."));
 
-        demo_panel(ui, "Text fields & search", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Text fields & search", "", |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 TextField::new(&mut self.text_single).hint("Single-line text...").width(260.0).show(ui);
-                SearchInput::new(&mut self.search_inline).mode(SearchMode::Inline).width(220.0).show(ui);
-                SearchInput::new(&mut self.search_command).mode(SearchMode::Command).width(220.0).show(ui);
+                SearchInput::new(&mut self.search_inline).mode(SearchMode::Inline).width(220.0).height(42.0).show(ui);
+                SearchInput::new(&mut self.search_command).mode(SearchMode::Command).width(220.0).height(42.0).show(ui);
             });
             ui.add_space(10.0);
             TextField::new(&mut self.text_multi).multiline(true).width(ui.available_width().min(720.0)).show(ui);
-        });
+        }));
 
-        demo_panel(ui, "Toggles & checkboxes", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Toggles & checkboxes", "", |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 24.0;
                 Toggle::new(&mut self.toggle_val, "Toggle Switch").show(ui);
@@ -763,9 +906,9 @@ impl ShowcaseApp {
                 ui.set_max_width(520.0);
                 SwitchRow::new(&mut self.switch_val, "SwitchRow component").hint(Some("Sub-label explaining the setting")).show(ui);
             });
-        });
+        }));
 
-        demo_panel(ui, "Selectors & steppers", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Selectors & steppers", "", |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 24.0;
                 ui.vertical(|ui| {
@@ -778,9 +921,9 @@ impl ShowcaseApp {
                     Stepper::new(&mut self.stepper_val, (0.5, 2.0, 0.25), "Pitch Multiplier").show(ui);
                 });
             });
-        });
+        }));
 
-        demo_panel(ui, "Sliders", "Unipolar, bipolar with a center detent, and volume.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Sliders", "Unipolar, bipolar with a center detent, and volume.", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(28.0, 10.0);
                 ui.vertical(|ui| {
@@ -801,28 +944,29 @@ impl ShowcaseApp {
                     VolumeSlider::new(&mut self.volume_val, "Volume").show(ui);
                 });
             });
-        });
+        }));
 
-        demo_panel(ui, "10-band graphic equalizer", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "10-band graphic equalizer", "", |ui| {
             let labels = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
             ui.scope(|ui| {
                 ui.set_max_width(720.0);
                 EqualizerBands::new(&mut self.eq_bands).labels(&labels).max_db(12.0).height(160.0).show(ui);
             });
-        });
+        }));
     }
 
-    fn render_cards_page(&mut self, ui: &mut Ui) {
-        page_title(ui, "Cards & Skeletons", "Carousels, feature tiles, headers and loading states.");
+    fn render_cards_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Cards & Skeletons", "Carousels, feature tiles, headers and loading states."));
 
         let arrows = shelf_arrows(ui, "featured-carousel", false);
-        let (left, right) = shelf_header(ui, "Featured Releases", Some("Weekly selection"), None, Some(arrows));
+        let (left, right) = r.next(ui, |ui| shelf_header(ui, "Featured Releases", Some("Weekly selection"), None, Some(arrows)));
+        let shelf = Reveal::new(ui, "featured-cards");
         let names = ["Midnight Static", "Glass Gardens", "Copper Skies", "Low Orbit", "Paper Moons", "Signal Fire", "Northbound", "Soft Machines"];
         let textures = &self.card_textures;
         ShelfCarousel::new("featured-carousel", textures.len(), 176.0, |ui| {
             for (i, tex) in textures.iter().enumerate() {
                 let links = [TextLink { label: "Artist Band", clickable: true }];
-                MediaCard::new(names[i % names.len()], "Album · 2026").image(tex).links(&links).width(176.0).show(ui);
+                shelf.at(ui, i, |ui| MediaCard::new(names[i % names.len()], "Album · 2026").image(tex).links(&links).width(176.0).show(ui));
             }
         })
         .nudge(right as i32 - left as i32)
@@ -830,7 +974,7 @@ impl ShowcaseApp {
         .show(ui);
         ui.add_space(24.0);
 
-        demo_panel(ui, "Featured, stripe & progress cards", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Featured, stripe & progress cards", "", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
                 if let Some(tex) = self.card_textures.first() {
@@ -840,21 +984,21 @@ impl ShowcaseApp {
                 StripeTile::new("Ambient & Chill", Color32::from_rgb(60, 140, 255)).width(180.0).show(ui);
                 ProgressCard::new("Downloading Studio FLAC", "42 / 100 MB", 0.42).width(280.0).show(ui);
             });
-        });
+        }));
 
         if let Some(tex) = self.card_textures.get(3) {
-            HeroHeader::new("PLAYLIST", "Deep Focus & Flow", "Curated by Rusty UI Team")
+            r.next(ui, |ui| HeroHeader::new("PLAYLIST", "Deep Focus & Flow", "Curated by Rusty UI Team")
                 .cover(tex)
                 .description(Some("High performance generative waveforms designed for focus and productivity."))
                 .show(ui, |ui| {
                     if Pill::new("Play").primary(true).show(ui).clicked() {
                         self.toast = Some(ToastState::new("Playing playlist", ui.ctx().input(|i| i.time)));
                     }
-                });
+                }));
             ui.add_space(20.0);
         }
 
-        demo_panel(ui, "Skeletons & morph loader", "", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Skeletons & morph loader", "", |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width((ui.available_width() - 140.0).clamp(200.0, 520.0));
@@ -868,17 +1012,17 @@ impl ShowcaseApp {
                     MorphLoader::new().size(40.0).show(ui);
                 });
             });
-        });
+        }));
     }
 
-    fn render_lists_page(&mut self, ui: &mut Ui) {
-        page_title(
+    fn render_lists_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(
             ui,
             "Lists & Drag-and-Drop",
             "5,000 virtualized rows, accent-insensitive filtering ('ete' finds 'Été') and Shift/Ctrl multi-select.",
-        );
+        ));
 
-        inline_filter_box(ui, &mut self.list_filter, Some(&format!("{} items", self.list_items.len())));
+        r.next(ui, |ui| inline_filter_box(ui, &mut self.list_filter, Some(&format!("{} items", self.list_items.len()))));
         ui.add_space(10.0);
 
         let folded_q = fold_diacritics(&self.list_filter);
@@ -915,7 +1059,8 @@ impl ShowcaseApp {
 
             ScrollArea::vertical().id_salt("showcase-list").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                visible_rows(ui, filtered_indices.len(), row_h, |ui, display_idx| {
+                let rows = Reveal::new(ui, "list-rows");
+                visible_rows(ui, filtered_indices.len(), row_h, |ui, display_idx| rows.at(ui, display_idx, |ui| {
                     let Some(&original_idx) = filtered_indices.get(display_idx) else { return };
                     let title = &self.list_items[original_idx];
                     let is_sel = self.list_selection.is_selected(original_idx);
@@ -942,7 +1087,7 @@ impl ShowcaseApp {
                             self.list_selection.anchor = Some(original_idx);
                         }
                     }
-                });
+                }));
             });
         });
 
@@ -975,11 +1120,11 @@ impl ShowcaseApp {
         }
     }
 
-    fn render_overlays_page(&mut self, ui: &mut Ui) {
-        page_title(ui, "Overlays & Modals", "Menus, dialogs, sheets, shortcut recording and toasts.");
+    fn render_overlays_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Overlays & Modals", "Menus, dialogs, sheets, shortcut recording and toasts."));
         let now = ui.ctx().input(|i| i.time);
 
-        demo_panel(ui, "Triggers", "Each button opens a different overlay.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "Triggers", "Each button opens a different overlay.", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
                 let menu_resp = Pill::new("Right-click for menu").show(ui).response;
@@ -1010,6 +1155,28 @@ impl ShowcaseApp {
                     self.toast = Some(ToastState::with_undo("Operation succeeded", now));
                 }
             });
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let trigger = Button::new("Popover").outline().trailing_icon(icon::CHEVRON_DOWN).show(ui);
+                let d = &mut self.demo;
+                Popover::new(&trigger).width(300.0).show(|ui| {
+                    ui.label(RichText::new("Playback").font(typography::semibold(15.0)));
+                    ui.label(RichText::new("Clicks inside keep the popover open.").font(typography::regular(12.5)).color(ui.tokens().text_dim));
+                    ui.add_space(10.0);
+                    Field::new("Display name").show(ui, |ui| {
+                        TextField::new(&mut d.pop_name).width(ui.available_width()).show(ui);
+                    });
+                    ui.add_space(6.0);
+                    caption(ui, "VOLUME");
+                    UiSlider::new(&mut d.pop_volume, 0.0..=1.0, "Volume").width(ui.available_width()).show(ui);
+                    ui.add_space(6.0);
+                    SwitchRow::new(&mut d.pop_notify, "Notify on track change").show(ui);
+                });
+                if Button::new("Open sheet").icon(lucide::panel_left()).show(ui).clicked() {
+                    self.demo.sheet_open = true;
+                }
+            });
             if let Some(sc) = &self.last_shortcut {
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
@@ -1018,13 +1185,469 @@ impl ShowcaseApp {
                     Keycap::new(sc).show(ui, r.right_center());
                 });
             }
-        });
+        }));
 
-        demo_panel(ui, "MiniMarkdown", "Lightweight rich text rendering.", |ui| {
+        r.next(ui, |ui| demo_panel(ui, "MiniMarkdown", "Lightweight rich text rendering.", |ui| {
             let sample_md = "### Welcome to Rusty UI\nThis is **bold text**, `inline code`, and a [clickable link](https://github.com).\n- Fast & responsive\n- Dual-Kawase frosted glass\n- Smooth spring physics";
             let blocks = MiniMarkdown::parse(sample_md);
             MiniMarkdown::show(ui, &blocks, 14.0);
-        });
+        }));
+    }
+}
+
+// ------------------------------------------------------------------ Menus, Feedback, Data pages
+
+/// One row of the demo invoices table.
+struct Invoice {
+    id: String,
+    customer: &'static str,
+    status: (&'static str, Intent),
+    method: &'static str,
+    amount: f32,
+}
+
+/// State for the menus, feedback, data and overlay demos.
+struct Demos {
+    status_bar: bool,
+    line_numbers: bool,
+    density: usize,
+    zoom: usize,
+    tab: usize,
+    tab_pills: usize,
+    crumb: usize,
+    page: usize,
+    alert_open: bool,
+    save_until: f64,
+    name: String,
+    email: String,
+    plan: usize,
+    contact: usize,
+    submitted: bool,
+    faq: Option<usize>,
+    sort: Option<TableSort>,
+    selected: Option<usize>,
+    table_page: usize,
+    invoices: Vec<Invoice>,
+    sheet_open: bool,
+    pop_name: String,
+    pop_volume: f32,
+    pop_notify: bool,
+    notify_email: bool,
+    notify_push: bool,
+}
+
+impl Demos {
+    fn new() -> Self {
+        const CUSTOMERS: [&str; 8] = ["Olivia Martin", "Jackson Lee", "Isabella Nguyen", "William Kim", "Sofia Davis", "Liam Johnson", "Emma Brown", "Noah Wilson"];
+        const STATUS: [(&str, Intent); 4] = [("Paid", Intent::Success), ("Pending", Intent::Warning), ("Unpaid", Intent::Info), ("Failed", Intent::Destructive)];
+        const METHODS: [&str; 3] = ["Credit card", "PayPal", "Bank transfer"];
+        let invoices = (0..42u32)
+            .map(|i| Invoice {
+                id: format!("INV-{:04}", 1001 + i),
+                customer: CUSTOMERS[(i * 5 % 8) as usize],
+                status: STATUS[(i * 7 % 11 % 4) as usize],
+                method: METHODS[(i % 3) as usize],
+                amount: ((i * 7919 % 1000) as f32) * 1.37 + 25.0,
+            })
+            .collect();
+        Self {
+            status_bar: true,
+            line_numbers: false,
+            density: 1,
+            zoom: 1,
+            tab: 0,
+            tab_pills: 0,
+            crumb: 3,
+            page: 4,
+            alert_open: true,
+            save_until: 0.0,
+            name: String::new(),
+            email: String::new(),
+            plan: 1,
+            contact: 0,
+            submitted: false,
+            faq: Some(0),
+            sort: None,
+            selected: None,
+            table_page: 0,
+            invoices,
+            sheet_open: false,
+            pop_name: "Ada".to_string(),
+            pop_volume: 0.6,
+            pop_notify: true,
+            notify_email: true,
+            notify_push: false,
+        }
+    }
+}
+
+impl ShowcaseApp {
+    fn render_menus_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Menus & Navigation", "Dropdowns with shortcuts, checkboxes, radios and submenus, a desktop menu bar, tabs, breadcrumbs and pagination."));
+        let now = ui.ctx().input(|i| i.time);
+
+        r.next(ui, |ui| demo_panel(ui, "Dropdown menu", "Labels, shortcut hints, toggles, radio groups, submenus and a destructive action.", |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let d = &mut self.demo;
+                let mut picked: Option<&str> = None;
+                DropdownMenu::new("Options").width(240.0).show(ui, |ui| {
+                    menu_label(ui, "My account");
+                    if MenuItem::new("Profile").icon(icon::USER).shortcut("Ctrl+P").show(ui) {
+                        picked = Some("Profile");
+                    }
+                    if MenuItem::new("Settings").icon(icon::SETTINGS).shortcut("Ctrl+,").show(ui) {
+                        picked = Some("Settings");
+                    }
+                    if MenuItem::new("Keyboard shortcuts").icon(lucide::keyboard()).shortcut("Ctrl+/").show(ui) {
+                        picked = Some("Keyboard shortcuts");
+                    }
+                    menu_divider(ui);
+                    menu_label(ui, "View");
+                    menu_checkbox(ui, &mut d.status_bar, "Status bar");
+                    menu_checkbox(ui, &mut d.line_numbers, "Line numbers");
+                    menu_submenu(ui, Some(lucide::layout_grid()), "Density", 180.0, |ui| {
+                        menu_radio(ui, &mut d.density, 0, "Compact");
+                        menu_radio(ui, &mut d.density, 1, "Comfortable");
+                        menu_radio(ui, &mut d.density, 2, "Spacious");
+                    });
+                    menu_submenu(ui, Some(lucide::share()), "Share", 180.0, |ui| {
+                        if MenuItem::new("Copy link").icon(icon::LINK).show(ui) {
+                            picked = Some("Copy link");
+                        }
+                        if MenuItem::new("Email").icon(lucide::mail()).show(ui) {
+                            picked = Some("Email");
+                        }
+                    });
+                    menu_divider(ui);
+                    MenuItem::new("API (coming soon)").icon(lucide::circle_help()).disabled(true).show(ui);
+                    if MenuItem::new("Log out").icon(icon::LOG_OUT).shortcut("Shift+Ctrl+Q").show(ui) {
+                        picked = Some("Log out");
+                    }
+                    if MenuItem::new("Delete project").icon(icon::TRASH_2).destructive(true).show(ui) {
+                        picked = Some("Delete project");
+                    }
+                });
+
+                DropdownMenu::from_button(Button::icon_only(lucide::ellipsis(), "More actions").outline())
+                    .width(200.0)
+                    .show(ui, |ui| {
+                        if MenuItem::new("Edit").icon(lucide::pencil()).shortcut("E").show(ui) {
+                            picked = Some("Edit");
+                        }
+                        if MenuItem::new("Duplicate").icon(icon::COPY).shortcut("Ctrl+D").show(ui) {
+                            picked = Some("Duplicate");
+                        }
+                        menu_divider(ui);
+                        if MenuItem::new("Archive").icon(lucide::inbox()).show(ui) {
+                            picked = Some("Archive");
+                        }
+                    });
+
+                let density = ["Compact", "Comfortable", "Spacious"][d.density];
+                ui.label(
+                    RichText::new(format!(
+                        "Status bar: {} · Line numbers: {} · Density: {density}",
+                        if d.status_bar { "on" } else { "off" },
+                        if d.line_numbers { "on" } else { "off" },
+                    ))
+                    .font(typography::regular(12.5))
+                    .color(ui.tokens().text_dim),
+                );
+                if let Some(p) = picked {
+                    self.toast = Some(ToastState::new(format!("Menu: {p}"), now));
+                }
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Menu bar", "Desktop-style menus: once one is open, hovering another title switches to it.", |ui| {
+            let d = &mut self.demo;
+            let mut picked: Option<&str> = None;
+            let t = ui.tokens();
+            Frame::new().fill(t.glass(0.04)).corner_radius(8).inner_margin(Margin::symmetric(6, 4)).show(ui, |ui| {
+                MenuBar::new("showcase-menubar").show(ui, |bar| {
+                    bar.menu("File", 230.0, |ui| {
+                        if MenuItem::new("New file").icon(lucide::file_plus()).shortcut("Ctrl+N").show(ui) { picked = Some("New file"); }
+                        if MenuItem::new("New folder").icon(lucide::folder_plus()).shortcut("Shift+Ctrl+N").show(ui) { picked = Some("New folder"); }
+                        if MenuItem::new("Open…").icon(icon::FOLDER_OPEN).shortcut("Ctrl+O").show(ui) { picked = Some("Open"); }
+                        menu_divider(ui);
+                        if MenuItem::new("Save").icon(lucide::save()).shortcut("Ctrl+S").show(ui) { picked = Some("Save"); }
+                        menu_divider(ui);
+                        if MenuItem::new("Quit").shortcut("Ctrl+Q").show(ui) { picked = Some("Quit"); }
+                    });
+                    bar.menu("Edit", 220.0, |ui| {
+                        if MenuItem::new("Undo").icon(lucide::undo()).shortcut("Ctrl+Z").show(ui) { picked = Some("Undo"); }
+                        if MenuItem::new("Redo").icon(lucide::redo()).shortcut("Ctrl+Y").show(ui) { picked = Some("Redo"); }
+                        menu_divider(ui);
+                        if MenuItem::new("Copy").icon(icon::COPY).shortcut("Ctrl+C").show(ui) { picked = Some("Copy"); }
+                        MenuItem::new("Paste").shortcut("Ctrl+V").disabled(true).show(ui);
+                    });
+                    bar.menu("View", 220.0, |ui| {
+                        menu_checkbox(ui, &mut d.status_bar, "Status bar");
+                        menu_checkbox(ui, &mut d.line_numbers, "Line numbers");
+                        menu_divider(ui);
+                        menu_submenu(ui, None::<Icon>, "Zoom", 160.0, |ui| {
+                            menu_radio(ui, &mut d.zoom, 0, "90%");
+                            menu_radio(ui, &mut d.zoom, 1, "100%");
+                            menu_radio(ui, &mut d.zoom, 2, "125%");
+                        });
+                    });
+                    bar.menu("Help", 220.0, |ui| {
+                        if MenuItem::new("Documentation").icon(lucide::circle_help()).shortcut("F1").show(ui) { picked = Some("Documentation"); }
+                        if MenuItem::new("About Rusty UI").icon(lucide::info()).show(ui) { picked = Some("About"); }
+                    });
+                });
+            });
+            if let Some(p) = picked {
+                self.toast = Some(ToastState::new(format!("Menu bar: {p}"), now));
+            }
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Tabs", "Underline and pill variants with a gliding indicator.", |ui| {
+            let d = &mut self.demo;
+            let tabs = [(0, "Overview"), (1, "Analytics"), (2, "Reports"), (3, "Notifications")];
+            Tabs::new(&mut d.tab, &tabs).show(ui);
+            ui.add_space(12.0);
+            let body = [
+                "Your workspace at a glance: 12 projects, 248 assets, 3 collaborators.",
+                "Traffic grew 18% this week. Most visits come from the desktop app.",
+                "Monthly reports are generated on the first day of each month.",
+                "You have 4 unread notifications.",
+            ];
+            ui.label(RichText::new(body[d.tab]).color(ui.tokens().text_dim));
+            ui.add_space(18.0);
+            let pills = [(0, "Day"), (1, "Week"), (2, "Month"), (3, "Year")];
+            Tabs::new(&mut d.tab_pills, &pills).pills().show(ui);
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Breadcrumb & pagination", "", |ui| {
+            let d = &mut self.demo;
+            let crumbs = ["Home", "Library", "Albums", "Glass Gardens"];
+            if let Some(i) = Breadcrumb::new(&crumbs[..=d.crumb]).show(ui) {
+                d.crumb = i;
+            }
+            if d.crumb < 3 && Button::new("Back to Glass Gardens").link().small().show(ui).clicked() {
+                d.crumb = 3;
+            }
+            ui.add_space(14.0);
+            Pagination::new(&mut d.page, 20).show(ui);
+            ui.label(RichText::new(format!("Page {} of 20", d.page + 1)).font(typography::regular(12.5)).color(ui.tokens().text_dim));
+        }));
+    }
+
+    fn render_feedback_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Feedback", "Alerts, badges, progress, spinners and empty states."));
+        let now = ui.ctx().input(|i| i.time);
+
+        r.next(ui, |ui| demo_panel(ui, "Alerts", "Four intents; the last one can be dismissed.", |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            Alert::new("Heads up!").description("You can add components to your app using the prelude.").intent(Intent::Info).show(ui);
+            Alert::new("Payment received").description("Invoice INV-1042 was paid in full.").intent(Intent::Success).show(ui);
+            Alert::new("Storage almost full").description("You've used 92% of your 10 GB. Free some space or upgrade.").intent(Intent::Warning).show(ui);
+            let d = &mut self.demo;
+            if d.alert_open {
+                if Alert::new("Sync failed").description("We couldn't reach the server. Your changes are saved locally.").intent(Intent::Destructive).dismissible(true).show(ui).dismissed {
+                    d.alert_open = false;
+                }
+            } else if Button::new("Restore dismissed alert").outline().small().show(ui).clicked() {
+                d.alert_open = true;
+            }
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Progress & loading", "", |ui| {
+            let k = ((now * 0.12) % 1.0) as f32;
+            ui.ctx().request_repaint();
+            caption(ui, "UPLOADING ASSETS");
+            ui.scope(|ui| {
+                ui.set_max_width(520.0);
+                ProgressBar::new(k).show_percentage(true).show(ui);
+                ui.add_space(12.0);
+                caption(ui, "INDETERMINATE");
+                ProgressBar::indeterminate().show(ui);
+                ui.add_space(12.0);
+                caption(ui, "INTENTS");
+                ProgressBar::new(0.82).intent(Intent::Success).show(ui);
+                ui.add_space(6.0);
+                ProgressBar::new(0.55).intent(Intent::Warning).show(ui);
+                ui.add_space(6.0);
+                ProgressBar::new(0.28).intent(Intent::Destructive).show(ui);
+            });
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 18.0;
+                Spinner::new().size(16.0).show(ui);
+                Spinner::new().size(24.0).show(ui);
+                Spinner::new().size(32.0).color(ui.tokens().text_dim).show(ui);
+                let saving = now < self.demo.save_until;
+                if Button::new(if saving { "Please wait" } else { "Click to load" })
+                    .secondary()
+                    .loading(saving)
+                    .show(ui)
+                    .clicked()
+                {
+                    self.demo.save_until = now + 2.0;
+                }
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Empty state", "", |ui| {
+            let mut action = None;
+            EmptyState::new(lucide::inbox(), "No messages yet")
+                .description("When teammates mention you or share a project, it will show up here.")
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if Button::new("Compose").icon(lucide::plus()).show(ui).clicked() {
+                        action = Some("Compose");
+                    }
+                    if Button::new("Import").outline().show(ui).clicked() {
+                        action = Some("Import");
+                    }
+                });
+            if let Some(a) = action {
+                self.toast = Some(ToastState::new(a, now));
+            }
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Separators", "", |ui| {
+            ui.scope(|ui| {
+                ui.set_max_width(420.0);
+                Button::new("Continue with email").icon(lucide::mail()).show(ui);
+                ui.add_space(6.0);
+                separator_label(ui, "or continue with");
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    Button::new("GitHub").outline().icon(icon::LINK).show(ui);
+                    Button::new("Single sign-on").outline().icon(lucide::log_in()).show(ui);
+                });
+            });
+        }));
+    }
+
+    fn render_data_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Data & Forms", "Validated fields, radio groups, an accordion and a sortable, paginated data table."));
+        let now = ui.ctx().input(|i| i.time);
+
+        r.next(ui, |ui| demo_panel(ui, "Create account", "Submit with empty fields to see validation.", |ui| {
+            let d = &mut self.demo;
+            let name_err = (d.submitted && d.name.trim().is_empty()).then_some("Name is required.");
+            let email_err = (d.submitted && !d.email.contains('@')).then_some("Enter a valid email address.");
+            let mut submit = false;
+            ui.scope(|ui| {
+                ui.set_max_width(560.0);
+                ui.spacing_mut().item_spacing.y = 16.0;
+                Field::new("Full name").required(true).error(name_err).show(ui, |ui| {
+                    TextField::new(&mut d.name).hint("Ada Lovelace").width(ui.available_width()).show(ui);
+                });
+                Field::new("Email").required(true).description("We'll send a confirmation link.").error(email_err).show(ui, |ui| {
+                    TextField::new(&mut d.email).hint("ada@example.com").width(ui.available_width()).show(ui);
+                });
+                Field::new("Plan").show(ui, |ui| {
+                    let plans = [(0, "Starter"), (1, "Pro"), (2, "Team")];
+                    RadioGroup::new(&mut d.plan, &plans)
+                        .descriptions(&["Free forever for personal projects.", "$12/month. Unlimited projects and exports.", "$29/seat. Shared libraries and roles."])
+                        .show(ui);
+                });
+                Field::new("Preferred contact").show(ui, |ui| {
+                    let ways = [(0, "Email"), (1, "Phone"), (2, "None")];
+                    RadioGroup::new(&mut d.contact, &ways).horizontal(true).show(ui);
+                });
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if Button::new("Create account").show(ui).clicked() {
+                        submit = true;
+                    }
+                    if Button::new("Reset").ghost().show(ui).clicked() {
+                        d.name.clear();
+                        d.email.clear();
+                        d.submitted = false;
+                    }
+                });
+            });
+            if submit {
+                d.submitted = true;
+                if !d.name.trim().is_empty() && d.email.contains('@') {
+                    self.toast = Some(ToastState::new(format!("Welcome, {}!", d.name.trim()), now));
+                    d.submitted = false;
+                }
+            }
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Accordion", "Only one section stays open at a time.", |ui| {
+            let d = &mut self.demo;
+            let dim = ui.tokens().text_dim;
+            accordion_item(ui, &mut d.faq, 0, "Is it accessible?", |ui| {
+                ui.label(RichText::new("Yes. Widgets report roles and names to AccessKit, and every control shows a focus ring.").color(dim));
+            });
+            accordion_item(ui, &mut d.faq, 1, "Can I theme it?", |ui| {
+                ui.label(RichText::new("Pick one of eight presets, load your own JSON preset, or override the accent at runtime.").color(dim));
+            });
+            accordion_item(ui, &mut d.faq, 2, "Does it animate?", |ui| {
+                ui.label(RichText::new("Menus pop in, tabs glide, accordions expand, and pages cascade in. The speed stepper on the Overview page controls it all.").color(dim));
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Data table", "Click headers to sort (asc → desc → off) and rows to select.", |ui| {
+            let d = &mut self.demo;
+            const PER_PAGE: usize = 8;
+            let mut order: Vec<usize> = (0..d.invoices.len()).collect();
+            if let Some(s) = d.sort {
+                let inv = &d.invoices;
+                order.sort_by(|&a, &b| {
+                    let (a, b) = (&inv[a], &inv[b]);
+                    let o = match s.column {
+                        0 => a.id.cmp(&b.id),
+                        1 => a.customer.cmp(b.customer),
+                        2 => a.status.0.cmp(b.status.0),
+                        4 => a.amount.total_cmp(&b.amount),
+                        _ => std::cmp::Ordering::Equal,
+                    };
+                    if s.ascending { o } else { o.reverse() }
+                });
+            }
+            let pages = order.len().div_ceil(PER_PAGE);
+            d.table_page = d.table_page.min(pages.saturating_sub(1));
+            let start = d.table_page * PER_PAGE;
+            let shown: Vec<usize> = order.iter().copied().skip(start).take(PER_PAGE).collect();
+            let columns = [
+                Column::new("Invoice").fixed(130.0).sortable(true),
+                Column::new("Customer").fill(1.4).sortable(true),
+                Column::new("Status").fixed(130.0).sortable(true),
+                Column::new("Method").fill(1.0),
+                Column::new("Amount").fixed(130.0).sortable(true).numeric(true),
+            ];
+            let selected_row = d.selected.and_then(|id| shown.iter().position(|&i| i == id));
+            let invoices = &d.invoices;
+            let out = DataTable::new("invoices", &columns, shown.len())
+                .sort(&mut d.sort)
+                .selected(selected_row)
+                .show(ui, |ui, row, col| {
+                    let inv = &invoices[shown[row]];
+                    match col {
+                        0 => { cell_text(ui, &inv.id, true); }
+                        1 => { cell_text(ui, inv.customer, false); }
+                        2 => { Badge::new(inv.status.0).intent(inv.status.1).variant(BadgeVariant::Soft).show(ui); }
+                        3 => { cell_text(ui, inv.method, false); }
+                        _ => { cell_text(ui, &format!("${:.2}", inv.amount), true); }
+                    }
+                });
+            if let Some(row) = out.clicked_row {
+                d.selected = Some(shown[row]);
+            }
+            if out.sort_changed {
+                d.table_page = 0;
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let end = (start + PER_PAGE).min(order.len());
+                ui.label(RichText::new(format!("Showing {}–{} of {}", start + 1, end, order.len())).font(typography::regular(12.5)).color(ui.tokens().text_dim));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        Pagination::new(&mut d.table_page, pages).show(ui);
+                    });
+                });
+            });
+        }));
     }
 }
 

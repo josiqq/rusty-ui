@@ -20,6 +20,15 @@ Derived from the battle-tested, high-fidelity UI layer of **[ytm-rs](https://git
   - **Lists & Selection:** Virtualized 5,000+ item list rendering (`visible_rows`), diacritic-insensitive filtering (`inline_filter_box` matching accented text), `Shift`/`Ctrl` multi-selection (`ListSelection`), `FloatingActionBar`, and drag-and-drop reordering (`RowDrag` / `carry` / `grip`).
   - **Overlays & Modals:** Responsive `<860px` `SplitModalSheet` with live speculative settings search, `CommandPalette` (`Ctrl+K`), `ConfirmDialog`, `ShortcutRecorderModal`, `MiniMarkdown`, right-click context menus (`right_click_menu`), and `Toast` with `Undo`.
   - **Playback Bar:** Full-featured desktop transport bar supporting docked and floating pill modes, peeking spinning vinyl disc, A-B looping, seek lip scrubbing, and marquee scrolling titles.
+  - **shadcn-style building blocks:**
+    - **Actions:** `Button` with `Default` / `Secondary` / `Outline` / `Ghost` / `Destructive` / `Link` variants, `Sm` / `Md` / `Lg` / `Icon` sizes, leading and trailing icons, `loading` and `disabled` states.
+    - **Menus:** `DropdownMenu` (or `dropdown` on any response) with `MenuItem` (icon, shortcut hint, destructive, disabled), `menu_label`, `menu_checkbox`, `menu_radio`, and nested `menu_submenu`; a desktop `MenuBar` that switches menus on hover once one is open.
+    - **Navigation & disclosure:** `Tabs` (underline or pills, gliding indicator), `Collapsible` and `accordion_item`, `Breadcrumb`, and `Pagination` with elided page runs.
+    - **Forms:** `Field` (label, required marker, help or error text) and `RadioGroup` with per-option descriptions.
+    - **Feedback:** `Alert` (info / success / warning / destructive, dismissible), `Badge` (solid / soft / outline), `ProgressBar` (determinate or indeterminate), `Spinner`, `EmptyState`, and `separator_label`.
+    - **Overlays & data:** `Popover` anchored to a trigger, side `Sheet` with a pinned footer, and a sortable, selectable `DataTable` with `Column` widths and numeric alignment.
+    - **Icons:** `lucide::*` adds vector Lucide icons (`info`, `save`, `pencil`, `folder_plus`, `arrow_up_down`, …) beyond the bundled icon-font subset.
+  - **Entrance animations:** `theme::animations::arrive` cascades page blocks in, as in ytm-rs; the examples wrap it in a small `Reveal` helper.
 
 ---
 
@@ -96,6 +105,8 @@ fn main() -> eframe::Result {
 }
 ```
 
+> **Name clashes with `egui`:** `Button`, `MenuBar`, `ProgressBar`, `Spinner`, and `Slider` exist in both crates. If you glob-import both (`use egui::*; use rusty_ui::prelude::*;`), import the ones you use explicitly, e.g. `use rusty_ui::prelude::{Button, MenuBar};`. Explicit imports take precedence over globs.
+
 ### 2. Pure `egui` Integration (`rusty_ui::install`)
 
 If you manage your own `egui` context, integrate `rusty-ui` directly using `rusty_ui::install(&ctx)` and `use rusty_ui::prelude::*;`:
@@ -132,12 +143,15 @@ cargo run --example showcase
 ```
 
 - **Global Inspector:** Switch between all 8 presets, load custom JSON themes, toggle System/Dark/Light appearance, pick colors or extract accents from procedural artwork, toggle frosted glass, adjust animation speed (`1.0..=4.0` or `Off`), and launch the `Ctrl+K` `CommandPalette`.
-- **Page 1: Overview & Themes:** `GalleryCard` grid of presets, live `KawarpBackground`, and WCAG contrast swatches.
-- **Page 2: Buttons & Badges:** `Pill`, `IconButton`, `HoldPill`, `PlayPauseButton`, `Chip`, `CutoutBadge`, `Keycap`, `Avatar`, `PlayingEqualizer`, and `SpinningDisc`.
-- **Page 3: Inputs & Audio Controls:** `TextField`, `SearchInput`, `Toggle`, `SwitchRow`, `Checkbox`, `Slider` (normal & bipolar), `VolumeSlider`, `Stepper`, `Select`, and 10-band `EqualizerBands`.
-- **Page 4: Cards, Carousels & Skeletons:** `ShelfCarousel`, `MediaCard`, `FeaturedCard`, `StripeTile`, `ProgressCard`, `HeroHeader`, `BannerHeader`, `Skeleton`, and `MorphLoader`.
-- **Page 5: Lists & Drag-and-Drop:** 5,000-row virtualized list (`visible_rows`) with diacritic-insensitive filter (`inline_filter_box`), multi-selection (`ListSelection`) + `FloatingActionBar`, and drag-reordering (`RowDrag`).
-- **Page 6: Overlays, Menus & Modals:** `menu_popup` / `right_click_menu`, `ConfirmDialog`, `SplitModalSheet` with live filter, `ShortcutRecorderModal`, `MiniMarkdown`, and `Toast` with `Undo`.
+- **Overview & Themes:** `GalleryCard` grid of presets, live `KawarpBackground`, and WCAG contrast swatches.
+- **Buttons & Badges:** `Button` variants and sizes, `Badge`, `Pill`, `IconButton`, `PlayPauseButton`, `Chip`, `Keycap`, `Avatar`, `PlayingEqualizer`, and `SpinningDisc`.
+- **Inputs & Audio Controls:** `TextField`, `SearchInput`, `Toggle`, `SwitchRow`, `Checkbox`, `Slider` (normal & bipolar), `VolumeSlider`, `Stepper`, `Select`, and 10-band `EqualizerBands`.
+- **Menus & Navigation:** `DropdownMenu` with shortcuts, checkboxes, radios and submenus, a `MenuBar`, `Tabs`, `Breadcrumb`, and `Pagination`.
+- **Feedback:** `Alert`, `ProgressBar`, `Spinner`, loading `Button`, `EmptyState`, and `separator_label`.
+- **Data & Forms:** validated `Field`s, `RadioGroup`, an accordion, and a sortable, paginated `DataTable`.
+- **Cards, Carousels & Skeletons:** `ShelfCarousel`, `MediaCard`, `FeaturedCard`, `StripeTile`, `ProgressCard`, `HeroHeader`, `Skeleton`, and `MorphLoader`.
+- **Lists & Drag-and-Drop:** 5,000-row virtualized list (`visible_rows`) with diacritic-insensitive filter (`inline_filter_box`), multi-selection (`ListSelection`) + `FloatingActionBar`, and drag-reordering (`RowDrag`).
+- **Overlays & Modals:** `Popover`, side `Sheet`, `right_click_menu`, `ConfirmDialog`, `SplitModalSheet`, `ShortcutRecorderModal`, `MiniMarkdown`, and `Toast` with `Undo`.
 
 ### 2. Dedicated PlaybackBar Studio (`examples/player_bar.rs`)
 
@@ -161,10 +175,12 @@ A clean, non-music reference template for general-purpose desktop productivity a
 cargo run --example desktop_shell
 ```
 
-- Design Studio / Workspace Collection Manager.
-- Drag-and-drop assets directly into sidebar folders (`RowDrag` + `DropTargetOver`).
-- Instant top-bar search suggestions and active project shelf carousels.
-- Notification toasts with interactive Undo.
+- Design Studio / Workspace Collection Manager with a desktop `MenuBar` (File / Edit / View / Help).
+- **All Projects:** project shelf carousel and drag-and-drop of assets into sidebar folders (`RowDrag` + `DropTargetOver`).
+- **Collections:** one `Collapsible` per folder, with format badges and an `EmptyState` for empty folders.
+- **Asset Library:** `Breadcrumb`, a format filter `DropdownMenu`, a sortable `DataTable`, `Pagination`, and delete with Undo.
+- **Settings:** `Tabs`, validated `Field`s, `RadioGroup`, `Alert`, and a loading save `Button`.
+- **New Project:** a side `Sheet` with a form and pinned footer actions.
 
 ---
 
