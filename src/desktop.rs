@@ -281,6 +281,18 @@ impl Titlebar {
         self.taken_start = 0.0;
     }
 
+    /// Registers the window-drag strip across the top `height` points. Call it before laying
+    /// out the app (the runner does) so widgets placed in that strip, such as a top bar's
+    /// buttons, sit above it and keep their clicks; only empty space drags the window.
+    pub fn drag_strip(&self, ui: &Ui) {
+        if !self.custom {
+            return;
+        }
+        let screen = ui.ctx().content_rect();
+        let strip = Rect::from_min_size(screen.min, vec2(screen.width(), self.height));
+        self.drag_area(ui, strip, "top-strip");
+    }
+
     /// Lays out `add` inside the leading (start) notch, sizing the notch to its contents.
     /// Does nothing when the titlebar is native, since the OS already draws the title there.
     pub fn start_notch_contents(&mut self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
@@ -390,9 +402,6 @@ impl Titlebar {
         let screen = ctx.content_rect();
         let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
 
-        // Drag strip across empty top bar
-        let strip = Rect::from_min_size(screen.min, vec2(screen.width(), self.height));
-        self.drag_area(ui, strip, "top-strip");
 
         // Paint notch body and window buttons
         let body_end = self.notch_body(ctx, NotchSide::End);
@@ -560,6 +569,7 @@ impl eframe::App for DesktopAppRunner {
         self.autoscroll.tell(&ctx);
 
         self.titlebar.begin_frame();
+        self.titlebar.drag_strip(ui);
         let app = &mut self.app;
         self.titlebar.start_notch_contents(ui, |ui| app.top_notch(ui));
         self.app.ui(ui, &mut self.titlebar);
@@ -654,6 +664,7 @@ pub fn run_desktop(
                 };
                 ctx.run_ui(raw, |ui| {
                     titlebar.begin_frame();
+                    titlebar.drag_strip(ui);
                     titlebar.start_notch_contents(ui, |ui| app.top_notch(ui));
                     app.ui(ui, &mut titlebar);
                     titlebar.paint_and_interact(ui);

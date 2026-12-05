@@ -718,7 +718,8 @@ impl<Id: Clone + PartialEq + 'static, Group: Clone + PartialEq + Display + 'stat
                     pos2(search_rect.right() - 18.0, search_rect.bottom()),
                 );
 
-                let edit = ui.put(
+                let edit = crate::utils::input::put_inside(
+                    ui,
                     inner,
                     egui::TextEdit::singleline(&mut self.query)
                         .hint_text(

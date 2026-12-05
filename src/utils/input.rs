@@ -32,6 +32,20 @@ pub fn pointer_on(resp: &Response) -> bool {
 }
 
 /// Attaches an AccessKit / UI Automation button label (`Role::Button`) to `resp`.
+/// Adds `widget` inside `rect`, a region the caller has already allocated, without moving
+/// the parent's layout cursor.
+///
+/// Unlike [`Ui::put`], which advances the cursor to `rect`'s far edge and so swallows the
+/// item spacing after a wider allocation, the next widget keeps its normal gap.
+pub fn put_inside(ui: &mut Ui, rect: Rect, widget: impl egui::Widget) -> Response {
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::centered_and_justified(egui::Direction::TopDown)),
+    );
+    child.add(widget)
+}
+
 pub fn named(resp: Response, name: &str) -> Response {
     named_role(resp, Role::Button, name)
 }

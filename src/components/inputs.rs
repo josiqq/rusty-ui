@@ -14,7 +14,7 @@ use egui::{
 use crate::components::menus::menu_popup;
 use crate::theme::{ThemeUiExt, animations, colors, typography};
 use crate::utils::icons::{icon, icon_at};
-use crate::utils::input::{Autoscroll, focus_ring, named};
+use crate::utils::input::{Autoscroll, focus_ring, named, put_inside};
 use crate::utils::text::text_at;
 
 // ------------------------------------------------------------------ HSV & Color Picker
@@ -149,7 +149,8 @@ fn picker_contents(ui: &mut Ui, id: Id, c: &mut Color32) {
         format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
     };
     let inner = field.shrink2(vec2(12.0, 4.0));
-    let edit = ui.put(
+    let edit = put_inside(
+        ui,
         inner,
         egui::TextEdit::singleline(&mut text)
             .id(edit_id)
@@ -1377,7 +1378,7 @@ impl<'a> TextField<'a> {
             .frame(egui::Frame::NONE)
             .desired_width(inner.width().max(0.0));
 
-        let resp = ui.put(inner, edit);
+        let resp = put_inside(ui, inner, edit);
 
         let focus = animations::anim_bool(
             ui.ctx(),
@@ -1594,7 +1595,8 @@ impl<'a> SearchInput<'a> {
         }
 
         let hint = self.hint.unwrap_or("Search...");
-        let edit = ui.put(
+        let edit = put_inside(
+            ui,
             inner,
             egui::TextEdit::singleline(self.query)
                 .hint_text(egui::RichText::new(hint).color(ui.tokens().text_faint))
