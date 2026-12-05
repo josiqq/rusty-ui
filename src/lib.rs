@@ -79,10 +79,14 @@ pub mod prelude {
         Breadcrumb, Collapsible, CollapsibleResponse, Pagination, Tabs, TabsVariant,
         accordion_item, page_slots,
     };
-    pub use crate::components::forms::{Field, RadioGroup};
+    pub use crate::components::forms::{Field, RadioGroup, Textarea, ToggleGroup, ToggleItem};
+    pub use crate::components::layout::Resizable;
+
+    // Components: pickers
+    pub use crate::components::pickers::{Calendar, Combobox, Date, DatePicker, DateRange};
 
     // Components: overlays & data
-    pub use crate::components::overlays::{Popover, Sheet, SheetSide};
+    pub use crate::components::overlays::{HoverCard, Popover, Sheet, SheetSide};
     pub use crate::components::table::{
         Column, ColumnWidth, DataTable, TableResponse, TableSort, cell_text,
     };

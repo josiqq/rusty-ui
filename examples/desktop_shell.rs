@@ -86,6 +86,9 @@ struct DesktopShellApp {
     sheet_open: bool,
     new_name: String,
     new_template: usize,
+    new_brief: String,
+    new_due: Option<Date>,
+    new_owner: Option<usize>,
     new_submitted: bool,
     // Collections
     open_folder: Option<usize>,
@@ -154,6 +157,9 @@ impl DesktopShellApp {
             sheet_open: false,
             new_name: String::new(),
             new_template: 0,
+            new_brief: String::new(),
+            new_due: None,
+            new_owner: None,
             new_submitted: false,
             open_folder: Some(0),
             lib_sort: Some(TableSort { column: 0, ascending: true }),
@@ -736,6 +742,7 @@ impl DesktopShellApp {
         let name_err = (self.new_submitted && self.new_name.trim().is_empty()).then_some("Give the project a name.");
         let name = &mut self.new_name;
         let template = &mut self.new_template;
+        let (brief, due, owner) = (&mut self.new_brief, &mut self.new_due, &mut self.new_owner);
         Sheet::new("new-project", "New project", &mut self.sheet_open)
             .description("Start from a template. You can change everything later.")
             .width(420.0)
@@ -751,6 +758,27 @@ impl DesktopShellApp {
                         RadioGroup::new(template, &opts)
                             .descriptions(&["An empty project.", "Logo, colors and type styles.", "Phone and desktop frames."])
                             .show(ui);
+                    });
+                    Field::new("Brief").description("What should this project deliver?").show(ui, |ui| {
+                        Textarea::new(brief).hint("Goals, audience, deliverables…").rows(2, 6).max_chars(240).show(ui);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        let half = (ui.available_width() - 12.0) / 2.0;
+                        ui.vertical(|ui| {
+                            ui.set_width(half);
+                            Field::new("Owner").show(ui, |ui| {
+                                const PEOPLE: [(usize, &str); 6] =
+                                    [(0, "Ada Lovelace"), (1, "Grace Hopper"), (2, "Linus Torvalds"), (3, "Margaret Hamilton"), (4, "Ken Thompson"), (5, "Barbara Liskov")];
+                                Combobox::new("owner", owner, &PEOPLE).placeholder("Assign…").search_hint("Search people…").width(half).show(ui);
+                            });
+                        });
+                        ui.vertical(|ui| {
+                            ui.set_width(half);
+                            Field::new("Due date").show(ui, |ui| {
+                                DatePicker::new("due", due).placeholder("No due date").min(Date::today()).width(half).show(ui);
+                            });
+                        });
                     });
                     Alert::new("Projects sync automatically").description("Collaborators see changes as soon as you save.").intent(Intent::Info).show(ui);
                 },
@@ -769,6 +797,9 @@ impl DesktopShellApp {
             if !self.new_name.trim().is_empty() {
                 self.toast = Some(ToastState::new(format!("Created '{}'", self.new_name.trim()), now));
                 self.new_name.clear();
+                self.new_brief.clear();
+                self.new_due = None;
+                self.new_owner = None;
                 self.new_submitted = false;
                 self.sheet_open = false;
             }

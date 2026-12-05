@@ -12,10 +12,12 @@ pub mod disclosure;
 pub mod feedback;
 pub mod forms;
 pub mod inputs;
+pub mod layout;
 pub mod lists;
 pub mod menus;
 pub mod navigation;
 pub mod overlays;
+pub mod pickers;
 pub mod player_bar;
 pub mod table;
 pub mod tooltips;
@@ -73,8 +75,10 @@ pub use disclosure::{
     Breadcrumb, Collapsible, CollapsibleResponse, Pagination, Tabs, TabsVariant, accordion_item,
     page_slots,
 };
-pub use forms::{Field, RadioGroup};
-pub use overlays::{Popover, Sheet, SheetSide};
+pub use forms::{Field, RadioGroup, Textarea, ToggleGroup, ToggleItem};
+pub use layout::Resizable;
+pub use pickers::{Calendar, Combobox, Date, DatePicker, DateRange};
+pub use overlays::{HoverCard, Popover, Sheet, SheetSide};
 pub use table::{Column, ColumnWidth, DataTable, TableResponse, TableSort, cell_text};
 pub use charts::{
     BarChart, ChartResponse, DonutChart, LineChart, Series, SeriesKind, Sparkline, StatCard,

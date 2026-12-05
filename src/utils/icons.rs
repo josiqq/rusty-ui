@@ -199,6 +199,22 @@ pub mod lucide {
         chart_bar => "M3 3v16a2 2 0 0 0 2 2h16M7 16h8M7 11h12M7 6h3";
         /// Pie chart.
         chart_pie => "M21 12c.552 0 1.005 -.449 .95 -.998a10 10 0 0 0 -8.953 -8.951c-.55 -.055 -.998 .398 -.998 .95v8a1 1 0 0 0 1 1zM21.21 15.89A10 10 0 1 1 8 2.83";
+        /// Calendar page.
+        calendar => "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2z";
+        /// Up and down chevrons, the usual combobox affordance.
+        chevrons_up_down => "M7 15l5 5l5 -5M7 9l5 -5l5 5";
+        /// Bold text.
+        bold => "M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1 -1 -1V5a1 1 0 0 1 1 -1h7a4 4 0 0 1 0 8";
+        /// Italic text.
+        italic => "M19 4h-9M14 20H5M15 4L9 20";
+        /// Underlined text.
+        underline => "M6 4v6a6 6 0 0 0 12 0V4M4 20h16";
+        /// Lines aligned left.
+        align_left => "M21 5H3M15 12H3M17 19H3";
+        /// Lines centered.
+        align_center => "M21 5H3M17 12H7M19 19H5";
+        /// Lines aligned right.
+        align_right => "M21 5H3M21 12H9M21 19H7";
     }
 }
 

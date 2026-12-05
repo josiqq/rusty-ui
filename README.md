@@ -27,6 +27,8 @@ Derived from the battle-tested, high-fidelity UI layer of **[ytm-rs](https://git
     - **Forms:** `Field` (label, required marker, help or error text) and `RadioGroup` with per-option descriptions.
     - **Feedback:** `Alert` (info / success / warning / destructive, dismissible), `Badge` (solid / soft / outline), `ProgressBar` (determinate or indeterminate), `Spinner`, `EmptyState`, and `separator_label`.
     - **Overlays & data:** `Popover` anchored to a trigger, side `Sheet` with a pinned footer, and a sortable, selectable `DataTable` with `Column` widths and numeric alignment.
+    - **Pickers:** `Combobox` (fuzzy, accent-insensitive search with keyboard navigation), `Calendar` (single date or range, 1–3 months, min/max, Monday or Sunday first, sliding month changes), and `DatePicker` / `DatePicker::range` in a popover. Dates use the built-in `Date` and `DateRange` types, so no date crate is required.
+    - **More inputs & layout:** `Textarea` that grows with its content and shows a character counter, `ToggleGroup` (single or multiple, optionally joined in an outline), `HoverCard` previews that open after a delay and stay while you move onto them, and `Resizable` panel groups (horizontal or vertical, nestable, with optional grips; double-click a divider to even it out).
     - **Charts:** `LineChart` (line, `area()` and `dashed()` `Series`, monotone curves, hover guide and tooltip), `BarChart` (grouped or `stacked()`), `DonutChart` (donut or pie, center label, legend with shares), `Sparkline`, and `StatCard` KPIs with trend badges. Charts draw in when they first appear and glide to new values when the data changes; axes use `nice_scale` and `compact_number`, and colors come from `chart_color`, which starts at the theme accent.
     - **Icons:** `lucide::*` adds vector Lucide icons (`info`, `save`, `pencil`, `folder_plus`, `arrow_up_down`, …) beyond the bundled icon-font subset.
   - **Entrance animations:** `theme::animations::arrive` cascades page blocks in, as in ytm-rs; the examples wrap it in a small `Reveal` helper.
@@ -140,7 +142,7 @@ All examples support a headless 5-frame verification run by setting `RUSTY_UI_SM
 
 ### 1. Interactive Component Studio (`examples/showcase.rs`)
 
-The full 10-page interactive catalog and live theme editor:
+The full 11-page interactive catalog and live theme editor:
 
 ```bash
 cargo run --example showcase
@@ -154,6 +156,7 @@ cargo run --example showcase
 - **Feedback:** `Alert`, `ProgressBar`, `Spinner`, loading `Button`, `EmptyState`, and `separator_label`.
 - **Data & Forms:** validated `Field`s, `RadioGroup`, an accordion, and a sortable, paginated `DataTable`.
 - **Charts:** `StatCard`s, a `LineChart` with area, dashed target and point toggles, a grouped/stacked `BarChart`, a donut/pie `DonutChart`, and `Sparkline` rows. "Shuffle data" shows the charts gliding to new values.
+- **Pickers & Layout:** `Combobox`, `DatePicker` (single and range), an inline `Calendar`, `Textarea` with a counter, `ToggleGroup`s, a `HoverCard`, and nested `Resizable` panels.
 - **Cards, Carousels & Skeletons:** `ShelfCarousel`, `MediaCard`, `FeaturedCard`, `StripeTile`, `ProgressCard`, `HeroHeader`, `Skeleton`, and `MorphLoader`.
 - **Lists & Drag-and-Drop:** 5,000-row virtualized list (`visible_rows`) with diacritic-insensitive filter (`inline_filter_box`), multi-selection (`ListSelection`) + `FloatingActionBar`, and drag-reordering (`RowDrag`).
 - **Overlays & Modals:** `Popover`, side `Sheet`, `right_click_menu`, `ConfirmDialog`, `SplitModalSheet`, `ShortcutRecorderModal`, `MiniMarkdown`, and `Toast` with `Undo`.
@@ -185,7 +188,7 @@ cargo run --example desktop_shell
 - **Collections:** one `Collapsible` per folder, with format badges and an `EmptyState` for empty folders.
 - **Asset Library:** `Breadcrumb`, a format filter `DropdownMenu`, a sortable `DataTable`, `Pagination`, and delete with Undo.
 - **Settings:** `Tabs`, validated `Field`s, `RadioGroup`, `Alert`, and a loading save `Button`.
-- **New Project:** a side `Sheet` with a form and pinned footer actions.
+- **New Project:** a side `Sheet` with a form (`Textarea` brief, `Combobox` owner, `DatePicker` due date) and pinned footer actions.
 
 ### 4. Admin Dashboard (`examples/admin_dashboard.rs`)
 
@@ -196,9 +199,9 @@ cargo run --example admin_dashboard
 ```
 
 - **Dashboard:** `StatCard` KPIs with sparklines, a revenue/orders `LineChart` with a dashed last-year comparison, a traffic `DonutChart`, a stacked weekday `BarChart`, recent sales, and the latest orders in a `DataTable`. The date-range menu rescales every figure and the charts glide to the new values.
-- **Orders:** status `Tabs`, search, a sortable and paginated `DataTable`, and an order detail `Sheet` with refund and ship actions.
-- **Customers:** sortable table with `Avatar`s and "Top" badges.
-- **Settings:** validated `Field`s, a currency `RadioGroup`, notification `SwitchRow`s, and a warning `Alert`.
+- **Orders:** status `Tabs`, a `DatePicker::range` date filter, search, a sortable and paginated `DataTable`, and an order detail `Sheet` with refund and ship actions.
+- **Customers:** sortable table with `Avatar`s, "Top" badges, and a `HoverCard` preview on each name.
+- **Settings:** validated `Field`s, a store `Textarea`, a time zone `Combobox`, a currency `RadioGroup`, notification `SwitchRow`s, and a warning `Alert`.
 - **Shell:** sidebar with a pending-orders count, notifications and user `dropdown`s (with a theme submenu), date-range `DropdownMenu`, and a loading "Download report" `Button`.
 
 ---

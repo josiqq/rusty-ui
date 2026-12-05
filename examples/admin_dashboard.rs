@@ -108,6 +108,48 @@ const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAY_ONLINE: [f32; 7] = [142.0, 128.0, 151.0, 163.0, 188.0, 214.0, 176.0];
 const WEEKDAY_STORE: [f32; 7] = [64.0, 58.0, 61.0, 72.0, 96.0, 131.0, 88.0];
 const TRAFFIC: [(&str, f32); 5] = [("Organic search", 3_650.0), ("Social", 2_350.0), ("Email", 1_560.0), ("Referrals", 780.0), ("Paid ads", 350.0)];
+const TIME_ZONES: [&str; 12] = [
+    "America/Asuncion",
+    "America/Bogota",
+    "America/Buenos_Aires",
+    "America/Mexico_City",
+    "America/New_York",
+    "America/São_Paulo",
+    "Europe/Berlin",
+    "Europe/London",
+    "Europe/Madrid",
+    "Asia/Singapore",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+];
+
+/// Calendar date of an order placed `o.day` days ago.
+fn order_date(today: Date, o: &Order) -> Date {
+    today.add_days(-(o.day as i64))
+}
+
+/// Preview of a customer shown while the pointer rests on their name.
+fn customer_card(name: &Response, c: &Customer) {
+    HoverCard::new(name).width(280.0).show(|ui| {
+        let t = ui.tokens();
+        ui.horizontal(|ui| {
+            Avatar::new().name(c.name).size(40.0).show(ui);
+            ui.add_space(4.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(RichText::new(c.name).font(typography::semibold(14.0)).color(t.text));
+                ui.label(RichText::new(c.email).font(typography::regular(12.5)).color(t.text_dim));
+                ui.label(RichText::new(c.city).font(typography::regular(12.5)).color(t.text_faint));
+            });
+        });
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            Badge::new(&format!("{} orders", c.orders)).variant(BadgeVariant::Outline).show(ui);
+            Badge::new(&format!("{} spent", money(c.spent))).intent(Intent::Success).variant(BadgeVariant::Soft).show(ui);
+        });
+    });
+}
+
 /// How much each date range ("Last 7 days" … "This year") scales the 30-day figures.
 const RANGE_SCALE: [f32; 4] = [0.26, 1.0, 2.85, 11.4];
 
@@ -191,6 +233,7 @@ struct AdminApp {
     order_filter: usize,
     order_sort: Option<TableSort>,
     order_page: usize,
+    order_dates: DateRange,
     open_order: Option<usize>,
     sheet_open: bool,
 
@@ -200,6 +243,8 @@ struct AdminApp {
     // Settings
     store_name: String,
     support_email: String,
+    store_about: String,
+    timezone: Option<usize>,
     currency: usize,
     notify_orders: bool,
     notify_low_stock: bool,
@@ -235,11 +280,14 @@ impl AdminApp {
             order_filter: 0,
             order_sort: None,
             order_page: 0,
+            order_dates: DateRange::default(),
             open_order: None,
             sheet_open: false,
             customer_sort: Some(TableSort { column: 3, ascending: false }),
             store_name: "Acme Goods".into(),
             support_email: "help@acme.store".into(),
+            store_about: "Handmade home goods, shipped from Asunción since 2019.".into(),
+            timezone: Some(0),
             currency: 0,
             notify_orders: true,
             notify_low_stock: true,
@@ -610,9 +658,25 @@ impl AdminApp {
     fn orders_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
         r.next(ui, |ui| page_title(ui, "Orders", "Every order in the store. Click a row for details."));
         let filters = [(0, "All"), (1, "Paid"), (2, "Pending"), (3, "Refunded"), (4, "Failed")];
-        let before = self.order_filter;
-        r.next(ui, |ui| Tabs::new(&mut self.order_filter, &filters).show(ui));
-        if before != self.order_filter {
+        let before = (self.order_filter, self.order_dates);
+        let today = Date::today();
+        r.next(ui, |ui| {
+            ui.horizontal(|ui| {
+                Tabs::new(&mut self.order_filter, &filters).show(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if self.order_dates.start.is_some() && Button::new("Clear").ghost().small().show(ui).clicked() {
+                        self.order_dates = DateRange::default();
+                    }
+                    DatePicker::range("order-dates", &mut self.order_dates)
+                        .placeholder("Any date")
+                        .max(today)
+                        .width(260.0)
+                        .show(ui);
+                });
+            });
+        });
+        if before != (self.order_filter, self.order_dates) {
             self.order_page = 0;
         }
         ui.add_space(14.0);
@@ -622,6 +686,7 @@ impl AdminApp {
             .filter(|&i| {
                 let o = &self.orders[i];
                 (self.order_filter == 0 || o.status == Status::ALL[self.order_filter - 1])
+                    && (!self.order_dates.is_complete() || self.order_dates.contains(order_date(today, o)))
                     && (query.is_empty()
                         || o.id.contains(&query)
                         || CUSTOMERS[o.customer].0.to_lowercase().contains(&query)
@@ -647,10 +712,11 @@ impl AdminApp {
         if rows.is_empty() {
             r.next(ui, |ui| {
                 EmptyState::new(icon::SEARCH, "No orders found")
-                    .description("Try another status tab or clear the search.")
+                    .description("Try another status tab or date range, or clear the search.")
                     .show(ui, |ui| {
                         if Button::new("Clear filters").outline().show(ui).clicked() {
                             self.order_filter = 0;
+                            self.order_dates = DateRange::default();
                             self.search.clear();
                         }
                     })
@@ -686,7 +752,10 @@ impl AdminApp {
                         }
                         2 => { cell_text(ui, o.product, false); }
                         3 => { Badge::new(o.status.label()).intent(o.status.intent()).variant(BadgeVariant::Soft).show(ui); }
-                        4 => { cell_text(ui, &format!("Dec {:02}", 28 - o.day.min(27)), false); }
+                        4 => {
+                            let d = order_date(today, o);
+                            cell_text(ui, &format!("{} {}", &d.month_name()[..3], d.day), false);
+                        }
                         _ => { cell_text(ui, &money(o.amount), true); }
                     }
                 })
@@ -743,8 +812,9 @@ impl AdminApp {
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 ui.add_space(9.0);
-                                cell_text(ui, c.name, true);
+                                let name = cell_text(ui, c.name, true);
                                 cell_text(ui, c.email, false);
+                                customer_card(&name, c);
                             });
                         }
                         1 => { cell_text(ui, c.city, false); }
@@ -774,6 +844,19 @@ impl AdminApp {
                 });
                 Field::new("Support email").required(true).description("Shown on receipts and invoices.").error(email_err).show(ui, |ui| {
                     TextField::new(&mut self.support_email).width(ui.available_width()).show(ui);
+                });
+                Field::new("About the store").description("Appears on the storefront's about page.").show(ui, |ui| {
+                    Textarea::new(&mut self.store_about).hint("What do you sell, and why?").rows(2, 5).max_chars(200).show(ui);
+                });
+                Field::new("Time zone").description("Used for order dates and the weekly summary.").show(ui, |ui| {
+                    let zones: Vec<(usize, &str)> = TIME_ZONES.iter().copied().enumerate().collect();
+                    Combobox::new("timezone", &mut self.timezone, &zones)
+                        .placeholder("Select a time zone")
+                        .search_hint("Search time zones…")
+                        .icon(icon::COMPASS)
+                        .deselectable(false)
+                        .width(ui.available_width())
+                        .show(ui);
                 });
                 Field::new("Currency").show(ui, |ui| {
                     RadioGroup::new(&mut self.currency, &[(0, "USD $"), (1, "EUR €"), (2, "GBP £")]).horizontal(true).show(ui);

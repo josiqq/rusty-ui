@@ -165,6 +165,60 @@ fn charts_render_in_every_preset_and_survive_odd_data() {
 }
 
 #[test]
+fn pickers_and_layout_components_render_in_every_preset() {
+    let ctx = egui::Context::default();
+    rusty_ui::install(&ctx);
+    let presets: Vec<String> = rusty_ui::theme::presets::builtin().iter().map(|p| p.id.clone()).collect();
+    let options = [(0, "Alpha"), (1, "Beta"), (2, "Gamma")];
+    let marks = [ToggleItem::icon(0u8, lucide::bold(), "Bold"), ToggleItem::text(1, "Italic").with_icon(lucide::italic())];
+    let today = Date::today();
+    let mut now = 0.0;
+    for id in &presets {
+        ctx.set_preset(id);
+        for mode in [Appearance::Dark, Appearance::Light] {
+            ctx.update_theme(|t| t.appearance = mode);
+            let (mut pick, mut day, mut cal_day) = (Some(1), Some(today), None);
+            let mut range = DateRange::new(today, today.add_days(6));
+            let mut half = DateRange { start: Some(today), end: None };
+            let (mut text, mut on, mut many) = (String::from("Hello"), Some(0u8), vec![1u8]);
+            let mut sizes = [0.3, 0.7];
+            let mut bad = [f32::NAN, -1.0, 2.0];
+            for _ in 0..3 {
+                now += 0.3;
+                let input = egui::RawInput {
+                    time: Some(now),
+                    events: vec![egui::Event::PointerMoved(egui::pos2(120.0, 140.0))],
+                    ..Default::default()
+                };
+                ctx.run_ui(input, |ui| {
+                    let combo = Combobox::new("c", &mut pick, &options).show(ui);
+                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&combo));
+                    Calendar::new("cal", &mut cal_day).min(today.add_days(-3)).max(today.add_days(30)).show(ui);
+                    Calendar::range("half", &mut half).months(3).monday_first(true).show(ui);
+                    DatePicker::new("d", &mut day).show(ui);
+                    let picker = DatePicker::range("r", &mut range).show(ui);
+                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&picker));
+                    Textarea::new(&mut text).rows(2, 4).max_chars(3).show(ui);
+                    ToggleGroup::single(&mut on, &marks).outline().show(ui);
+                    ToggleGroup::multiple(&mut many, &marks).small().show(ui);
+                    let trigger = ui.label("hover me");
+                    HoverCard::new(&trigger).open_delay(0.0).show(|ui| ui.label("card"));
+                    Resizable::horizontal("h", &mut sizes).height(120.0).with_grip(true).show(ui, |ui, i| {
+                        ui.label(format!("pane {i}"));
+                    });
+                    Resizable::vertical("v", &mut bad).height(200.0).show(ui, |_, _| {});
+                })
+                .textures_delta
+                .clear();
+            }
+            assert_eq!(text, "Hel", "max_chars truncates");
+            assert!((sizes.iter().sum::<f32>() - 1.0).abs() < 1e-4);
+            assert!(bad.iter().all(|v| v.is_finite() && *v > 0.0));
+        }
+    }
+}
+
+#[test]
 fn chart_palette_starts_at_the_accent_and_avoids_its_hue() {
     let ctx = egui::Context::default();
     rusty_ui::install(&ctx);

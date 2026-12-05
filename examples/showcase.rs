@@ -58,13 +58,14 @@ enum CatalogPage {
     Feedback,
     Data,
     Charts,
+    Pickers,
     Cards,
     Lists,
     Overlays,
 }
 
 impl CatalogPage {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Overview,
         Self::Buttons,
         Self::Inputs,
@@ -72,6 +73,7 @@ impl CatalogPage {
         Self::Feedback,
         Self::Data,
         Self::Charts,
+        Self::Pickers,
         Self::Cards,
         Self::Lists,
         Self::Overlays,
@@ -86,6 +88,7 @@ impl CatalogPage {
             Self::Feedback => "feedback",
             Self::Data => "data",
             Self::Charts => "charts",
+            Self::Pickers => "pickers",
             Self::Cards => "cards",
             Self::Lists => "lists",
             Self::Overlays => "overlays",
@@ -101,6 +104,7 @@ impl CatalogPage {
             Self::Feedback => "Feedback",
             Self::Data => "Data & Forms",
             Self::Charts => "Charts",
+            Self::Pickers => "Pickers & Layout",
             Self::Cards => "Cards & Skeletons",
             Self::Lists => "Lists & Drag-and-Drop",
             Self::Overlays => "Overlays & Modals",
@@ -116,6 +120,7 @@ impl CatalogPage {
             Self::Feedback => lucide::bell(),
             Self::Data => lucide::layout_grid(),
             Self::Charts => lucide::chart_line(),
+            Self::Pickers => lucide::calendar(),
             Self::Cards => icon::LIBRARY.into(),
             Self::Lists => icon::LIST_MUSIC.into(),
             Self::Overlays => icon::PICTURE_IN_PICTURE.into(),
@@ -363,6 +368,7 @@ impl DesktopApp for ShowcaseApp {
                 CatalogPage::Feedback => self.render_feedback_page(ui, r),
                 CatalogPage::Data => self.render_data_page(ui, r),
                 CatalogPage::Charts => self.render_charts_page(ui, r),
+                CatalogPage::Pickers => self.render_pickers_page(ui, r),
                 CatalogPage::Cards => self.render_cards_page(ui, r),
                 CatalogPage::Lists => self.render_lists_page(ui, r),
                 CatalogPage::Overlays => self.render_overlays_page(ui, r),
@@ -1250,6 +1256,17 @@ struct Demos {
     chart_points: bool,
     bars_stacked: bool,
     donut_pie: usize,
+    framework: Option<&'static str>,
+    timezone: Option<usize>,
+    due: Option<Date>,
+    trip: DateRange,
+    inline_day: Option<Date>,
+    bio: String,
+    marks: Vec<u8>,
+    align: Option<u8>,
+    view: Option<u8>,
+    panes: [f32; 3],
+    split: [f32; 2],
 }
 
 impl Demos {
@@ -1298,6 +1315,20 @@ impl Demos {
             chart_points: false,
             bars_stacked: false,
             donut_pie: 0,
+            framework: None,
+            timezone: None,
+            due: None,
+            trip: {
+                let today = Date::today();
+                DateRange::new(today.add_days(-3), today.add_days(4))
+            },
+            inline_day: Some(Date::today()),
+            bio: String::new(),
+            marks: vec![0],
+            align: Some(0),
+            view: Some(1),
+            panes: [0.22, 0.5, 0.28],
+            split: [0.65, 0.35],
         }
     }
 }
@@ -1663,6 +1694,140 @@ impl ShowcaseApp {
         }));
     }
 
+    fn render_pickers_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
+        r.next(ui, |ui| page_title(ui, "Pickers & Layout", "Combobox, date pickers, calendar, textarea, toggle groups, hover cards and resizable panels."));
+        let d = &mut self.demo;
+        let dim = ui.tokens().text_dim;
+
+        r.next(ui, |ui| demo_panel(ui, "Combobox", "Type to filter (fuzzy, accent-insensitive), arrows to move, Enter to pick.", |ui| {
+            const FRAMEWORKS: [(&str, &str); 6] =
+                [("next", "Next.js"), ("svelte", "SvelteKit"), ("nuxt", "Nuxt.js"), ("remix", "Remix"), ("astro", "Astro"), ("leptos", "Leptos")];
+            const ZONES: [&str; 14] = [
+                "America/Asuncion", "America/Bogota", "America/Buenos_Aires", "America/Mexico_City", "America/New_York",
+                "America/Santiago", "America/São_Paulo", "Europe/Berlin", "Europe/London", "Europe/Madrid", "Asia/Tokyo",
+                "Asia/Kolkata", "Australia/Sydney", "Pacific/Auckland",
+            ];
+            let zones: Vec<(usize, &str)> = ZONES.iter().copied().enumerate().collect();
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(12.0, 10.0);
+                Combobox::new("framework", &mut d.framework, &FRAMEWORKS)
+                    .placeholder("Select framework…")
+                    .search_hint("Search framework…")
+                    .empty_text("No framework found.")
+                    .show(ui);
+                Combobox::new("timezone", &mut d.timezone, &zones)
+                    .placeholder("Time zone")
+                    .icon(icon::COMPASS)
+                    .width(280.0)
+                    .show(ui);
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Date pickers & calendar", "Pick a day, or a range with two clicks. Months slide as you page.", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(12.0, 10.0);
+                DatePicker::new("due", &mut d.due).placeholder("Due date").show(ui);
+                DatePicker::range("trip", &mut d.trip).show(ui);
+                if let Some(n) = d.trip.days() {
+                    ui.label(RichText::new(format!("{n} days")).color(dim));
+                }
+            });
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                Frame::new()
+                    .stroke(Stroke::new(1.0, ui.tokens().glass(0.10)))
+                    .corner_radius(12)
+                    .inner_margin(Margin::same(14))
+                    .show(ui, |ui| {
+                        Calendar::new("inline", &mut d.inline_day).monday_first(true).show(ui);
+                    });
+                ui.add_space(16.0);
+                ui.vertical(|ui| {
+                    ui.add_space(6.0);
+                    let picked = d.inline_day.map_or("Nothing selected".to_string(), |day| day.format());
+                    ui.label(RichText::new(picked).font(typography::semibold(15.0)).color(ui.tokens().text));
+                    ui.label(RichText::new("Weeks start on Monday here.").color(dim));
+                });
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Textarea", "Grows with its content up to six rows, then scrolls.", |ui| {
+            ui.scope(|ui| {
+                ui.set_max_width(560.0);
+                Field::new("Bio").description("Shown on your public profile.").show(ui, |ui| {
+                    Textarea::new(&mut d.bio).hint("Tell us a little about yourself").rows(3, 6).max_chars(160).show(ui);
+                });
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Toggle groups", "Formatting toggles independently; alignment and view allow one at a time.", |ui| {
+            let marks = [
+                ToggleItem::icon(0u8, lucide::bold(), "Bold"),
+                ToggleItem::icon(1, lucide::italic(), "Italic"),
+                ToggleItem::icon(2, lucide::underline(), "Underline"),
+            ];
+            let aligns = [
+                ToggleItem::icon(0u8, lucide::align_left(), "Align left"),
+                ToggleItem::icon(1, lucide::align_center(), "Align center"),
+                ToggleItem::icon(2, lucide::align_right(), "Align right"),
+            ];
+            let views = [
+                ToggleItem::text(0u8, "Grid").with_icon(lucide::layout_grid()),
+                ToggleItem::text(1, "List").with_icon(lucide::list()),
+            ];
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(16.0, 10.0);
+                ToggleGroup::multiple(&mut d.marks, &marks).show(ui);
+                ToggleGroup::single(&mut d.align, &aligns).outline().show(ui);
+                ToggleGroup::single(&mut d.view, &views).outline().small().show(ui);
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Hover card", "Rest the pointer on the handle; you can move onto the card.", |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Built by").color(dim));
+                let handle = ui.add(Label::new(RichText::new("@rusty-ui").color(ui.tokens().readable_accent()).underline()).sense(Sense::hover()));
+                HoverCard::new(&handle).width(320.0).show(|ui| {
+                    ui.horizontal(|ui| {
+                        Avatar::new().name("Rusty UI").size(44.0).show(ui);
+                        ui.add_space(6.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("@rusty-ui").font(typography::semibold(14.0)).color(ui.tokens().text));
+                            ui.label(RichText::new("A shadcn-style component kit for egui desktop apps.").color(ui.tokens().text_dim));
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                rusty_ui::utils::icons::icon_at(ui, ui.cursor().min + vec2(7.0, 8.0), lucide::calendar(), 13.0, ui.tokens().text_faint);
+                                ui.add_space(18.0);
+                                ui.label(RichText::new("Joined December 2026").font(typography::regular(12.0)).color(ui.tokens().text_faint));
+                            });
+                        });
+                    });
+                });
+            });
+        }));
+
+        r.next(ui, |ui| demo_panel(ui, "Resizable panels", "Drag a divider; double-click it to split its panels evenly.", |ui| {
+            let t = ui.tokens();
+            Frame::new().stroke(Stroke::new(1.0, t.glass(0.10))).corner_radius(12).show(ui, |ui| {
+                let panes = &mut d.panes;
+                let split = &mut d.split;
+                Resizable::horizontal("editor", panes).height(300.0).min_size(120.0).with_grip(true).show(ui, |ui, i| match i {
+                    1 => {
+                        Resizable::vertical("editor-split", split).min_size(60.0).show(ui, |ui, j| {
+                            let label = if j == 0 { "Editor" } else { "Terminal" };
+                            pane(ui, label);
+                        });
+                    }
+                    0 => pane(ui, "Files"),
+                    _ => pane(ui, "Preview"),
+                });
+            });
+            let p = &d.panes;
+            ui.add_space(8.0);
+            ui.label(RichText::new(format!("{:.0}% · {:.0}% · {:.0}%", p[0] * 100.0, p[1] * 100.0, p[2] * 100.0)).color(dim));
+        }));
+    }
+
     fn render_data_page(&mut self, ui: &mut Ui, r: &mut Reveal) {
         r.next(ui, |ui| page_title(ui, "Data & Forms", "Validated fields, radio groups, an accordion and a sortable, paginated data table."));
         let now = ui.ctx().input(|i| i.time);
@@ -1806,4 +1971,18 @@ fn main() -> eframe::Result {
     };
 
     rusty_ui::desktop::run(config, |cc| Box::new(ShowcaseApp::new(cc)))
+}
+
+/// Placeholder panel content for the resizable demo.
+fn pane(ui: &mut Ui, label: &str) {
+    let rect = ui.max_rect();
+    let t = ui.tokens();
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, typography::semibold(14.0), t.text_dim);
+    ui.painter().text(
+        rect.center() + vec2(0.0, 20.0),
+        Align2::CENTER_CENTER,
+        format!("{:.0} × {:.0}", rect.width(), rect.height()),
+        typography::regular(12.0),
+        t.text_faint,
+    );
 }

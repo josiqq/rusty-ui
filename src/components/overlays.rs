@@ -213,3 +213,117 @@ impl<'a> Sheet<'a> {
         out
     }
 }
+
+// ------------------------------------------------------------------ HoverCard
+
+#[derive(Clone, Copy, Default)]
+struct HoverCardState {
+    since: Option<f64>,
+    open: bool,
+    last_inside: f64,
+    card: Option<Rect>,
+}
+
+/// Rich preview that appears after the pointer rests on a trigger (a user name, a link) and
+/// stays while the pointer moves onto it, so its content can be clicked.
+///
+/// ```ignore
+/// let name = ui.link("@rusty-ui");
+/// HoverCard::new(&name).show(|ui| { ui.label("Component kit for desktop apps."); });
+/// ```
+pub struct HoverCard<'a> {
+    trigger: &'a Response,
+    width: f32,
+    open_delay: f64,
+    close_delay: f64,
+}
+
+impl<'a> HoverCard<'a> {
+    pub fn new(trigger: &'a Response) -> Self {
+        Self { trigger, width: 300.0, open_delay: 0.5, close_delay: 0.25 }
+    }
+
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width.max(120.0);
+        self
+    }
+
+    /// Seconds the pointer must rest on the trigger before the card opens (default 0.5).
+    pub fn open_delay(mut self, secs: f64) -> Self {
+        self.open_delay = secs.max(0.0);
+        self
+    }
+
+    /// Seconds the card lingers after the pointer leaves (default 0.25).
+    pub fn close_delay(mut self, secs: f64) -> Self {
+        self.close_delay = secs.max(0.0);
+        self
+    }
+
+    pub fn show<R>(self, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+        let ctx = self.trigger.ctx.clone();
+        let id = self.trigger.id.with("rusty-ui-hover-card");
+        let now = ctx.input(|i| i.time);
+        let mut st = ctx.data(|d| d.get_temp::<HoverCardState>(id)).unwrap_or_default();
+        let pointer = ctx.pointer_hover_pos();
+        let over_card = st.open
+            && st.card.zip(pointer).is_some_and(|(c, p)| c.union(self.trigger.rect).expand(6.0).contains(p));
+        // Not `hovered()`: the trigger may sit inside a clickable row that takes the hover.
+        let on_trigger = ctx.rect_contains_pointer(self.trigger.layer_id, self.trigger.interact_rect);
+        let inside = on_trigger || over_card;
+        if inside {
+            let since = *st.since.get_or_insert(now);
+            st.last_inside = now;
+            if !st.open {
+                let wait = self.open_delay - (now - since);
+                if wait <= 0.0 {
+                    st.open = true;
+                } else {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+                }
+            }
+        } else {
+            st.since = None;
+            if st.open {
+                let wait = self.close_delay - (now - st.last_inside);
+                if wait <= 0.0 {
+                    st.open = false;
+                } else {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+                }
+            }
+        }
+        let e = animations::anim_bool(&ctx, id.with("e"), st.open, 0.16);
+        if e <= 0.001 {
+            st.card = None;
+            ctx.data_mut(|d| d.insert_temp(id, st));
+            return None;
+        }
+
+        // Below the trigger, or above it when the window ends first.
+        let screen = ctx.content_rect();
+        let size = st.card.map_or(vec2(self.width, 120.0), |c| c.size());
+        let below = self.trigger.rect.bottom() + 8.0 + size.y <= screen.bottom() - 8.0;
+        let y = if below { self.trigger.rect.bottom() + 8.0 } else { self.trigger.rect.top() - 8.0 - size.y };
+        let x = self.trigger.rect.left().clamp(screen.left() + 8.0, (screen.right() - 8.0 - size.x).max(screen.left() + 8.0));
+        let lift = (1.0 - animations::ease_out(e)) * if below { -6.0 } else { 6.0 };
+        let frame = ctx.ui_theme().menu_frame(&ctx.global_style()).inner_margin(egui::Margin::same(16));
+        let width = self.width;
+        let out = egui::Area::new(id)
+            .order(Order::Foreground)
+            .fixed_pos(pos2(x, y + lift))
+            .constrain(false)
+            .show(&ctx, |ui| {
+                ui.multiply_opacity(e);
+                frame
+                    .show(ui, |ui| {
+                        ui.set_width(width - 32.0);
+                        add(ui)
+                    })
+                    .inner
+            });
+        st.card = Some(out.response.rect.translate(vec2(0.0, -lift)));
+        ctx.data_mut(|d| d.insert_temp(id, st));
+        Some(out.inner)
+    }
+}
