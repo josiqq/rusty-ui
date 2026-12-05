@@ -556,17 +556,24 @@ impl eframe::App for DesktopAppRunner {
         self.pacer.frame(ctx);
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-
-        // Handle auto-scroll and smooth-wheel integration
-        let mut raw = ctx.input(|i| i.raw.clone());
-        let coasting = self.smooth_wheel.filter_raw_input(&mut raw);
-        if coasting {
+    /// Smooth scrolling and middle-click autoscroll rewrite the window's events here,
+    /// before egui sees them (as ytm-rs does): wheel notches become eased pixel glides and
+    /// touchpad flicks coast after lift-off.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if self.smooth_wheel.filter_raw_input(raw) {
             ctx.request_repaint();
         }
-        self.autoscroll.filter(&mut raw.events, Some(ctx.input(|i| i.time)), 1.0 / 60.0);
-        self.autoscroll.tell(&ctx);
+        if self.autoscroll.filter(&mut raw.events, raw.time, raw.predicted_dt) {
+            ctx.request_repaint();
+        }
+        if self.autoscroll.active() {
+            self.smooth_wheel.stop();
+        }
+        self.autoscroll.tell(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
 
         self.titlebar.begin_frame();
         self.titlebar.drag_strip(ui);
