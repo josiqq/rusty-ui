@@ -40,6 +40,13 @@ The following font families bundled in `assets/fonts/` are licensed under the **
 
 ---
 
+## 3a. Community Theme Preset (`GPL-3.0-only`, via `ytm-rs`)
+
+- **AppleTify** (`assets/presets/ad-nextgen.json`) by **a-dogann**, from the Better Lyrics theme store (`a-dogann/-ADNEXTGEN-THEME 1.0.1`).
+- The file is the native parameter preset that **ytm-rs** rebuilt from that CSS theme and distributes under `GPL-3.0-only`, with credit to the theme's creator. It is included unmodified; no CSS stylesheet from the original theme is bundled.
+
+---
+
 ## 4. Bundled Icon Font (`ISC` and `MIT`)
 
 - **Lucide Icons** (`assets/fonts/lucide.ttf`)  

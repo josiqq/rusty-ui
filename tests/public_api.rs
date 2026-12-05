@@ -15,6 +15,7 @@ fn prelude_composes_full_ui_frame_without_internal_imports() {
         "material-tonal",
         "minimal-ink",
         "spotlight-stage",
+        "ad-nextgen",
     ] {
         ctx.set_preset(id);
         for mode in [Appearance::Dark, Appearance::Light] {

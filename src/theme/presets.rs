@@ -1646,9 +1646,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_eight_builtin_presets_parse_and_alias_ytm_rs() {
-        assert_eq!(FILES.len(), 8, "expected exactly 8 embedded JSON files");
-        assert_eq!(builtin().len(), 8);
+    fn all_nine_builtin_presets_parse_and_alias_ytm_rs() {
+        assert_eq!(FILES.len(), 9, "expected exactly 9 embedded JSON files");
+        assert_eq!(builtin().len(), 9);
         assert_eq!(builtin()[0].id, DEFAULT_ID);
         assert_eq!(builtin()[1].id, "classic");
         assert_eq!(get_builtin("ytm-rs").id, DEFAULT_ID);
@@ -1671,6 +1671,7 @@ mod tests {
             "material-tonal",
             "minimal-ink",
             "spotlight-stage",
+            "ad-nextgen",
         ];
         for id in expected_ids {
             let p = get_builtin(id);

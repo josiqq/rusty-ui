@@ -34,7 +34,7 @@ Derived from the battle-tested, high-fidelity UI layer of **[ytm-rs](https://git
 
 ## Built-in Presets
 
-`rusty-ui` includes 8 distinct built-in visual presets with zero hardcoded preset-ID branching:
+`rusty-ui` includes 9 distinct built-in visual presets with zero hardcoded preset-ID branching:
 
 | Preset ID | Design Aesthetic & Layout Characteristics |
 |:---|:---|
@@ -46,6 +46,9 @@ Derived from the battle-tested, high-fidelity UI layer of **[ytm-rs](https://git
 | `material-tonal` | Tonal chips, accent-tinted controls, responsive spring physics, and animated morphing loaders. |
 | `minimal-ink` | High-contrast monochrome ink style, solid neutral backgrounds, fine 1px separators, outline chips. |
 | `spotlight-stage` | Vibrant accent gradients, centered transport layout, and progress bar positioned above playback controls. |
+| `ad-nextgen` | **AppleTify** by a-dogann: minimal dark skin mixing Apple Music and Spotify, solid black pages, red `#fa243c` accent, bold type, and a floating pill player bar with the song in the middle. Rebuilt in ytm-rs from the Better Lyrics theme. |
+
+Presets written for ytm-rs load as they are with `Preset::from_json_str` (all 30 that ytm-rs ships parse). Sections for views rusty-ui does not have (`lyrics`, `now_playing`, full-screen `cover`) are read and ignored, and fonts that are not installed fall back to Inter.
 
 ---
 
@@ -142,7 +145,7 @@ The full 6-page interactive catalog and live theme editor:
 cargo run --example showcase
 ```
 
-- **Global Inspector:** Switch between all 8 presets, load custom JSON themes, toggle System/Dark/Light appearance, pick colors or extract accents from procedural artwork, toggle frosted glass, adjust animation speed (`1.0..=4.0` or `Off`), and launch the `Ctrl+K` `CommandPalette`.
+- **Global Inspector:** Switch between all 9 presets, load custom JSON themes, toggle System/Dark/Light appearance, pick colors or extract accents from procedural artwork, toggle frosted glass, adjust animation speed (`1.0..=4.0` or `Off`), and launch the `Ctrl+K` `CommandPalette`.
 - **Overview & Themes:** `GalleryCard` grid of presets, live `KawarpBackground`, and WCAG contrast swatches.
 - **Buttons & Badges:** `Button` variants and sizes, `Badge`, `Pill`, `IconButton`, `PlayPauseButton`, `Chip`, `Keycap`, `Avatar`, `PlayingEqualizer`, and `SpinningDisc`.
 - **Inputs & Audio Controls:** `TextField`, `SearchInput`, `Toggle`, `SwitchRow`, `Checkbox`, `Slider` (normal & bipolar), `VolumeSlider`, `Stepper`, `Select`, and 10-band `EqualizerBands`.
